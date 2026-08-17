@@ -1,0 +1,42 @@
+# Development overlay: route the guild domain to SQLite, then mount the guild
+# service and the smoke plugin.
+#
+# Paths must be absolute — a patch file contributes config only, it does not
+# change the directory the loader resolves module paths against.
+#
+#   pnpm dsh web --patch /Users/dyk/opt/project/dsh-rpg/dev/cordis.yml
+
+# ── storage routing ─────────────────────────────────────────────────────────
+#
+# The guild domain accumulates history that is never deleted, and the JSON
+# backend republishes a unit's WHOLE file on every write. SQLite stores one row
+# per document, so a quest transition touches one row instead of rewriting
+# every quest ever posted.
+#
+# This is decided BEFORE there is data to strand, not deferred: dsh's storage
+# does not migrate between media (pre-release stance). Re-routing later would
+# orphan the JSON file and open an empty database — the guild's whole history.
+#
+# `storage-domain` derives its injections from `backend` + `routes`, so naming
+# `sqlite` here makes it wait for that backend rather than race it.
+#
+# CAUTION: a patch replaces the targeted row's WHOLE `config`, so `backend`
+# must be restated. If the deployment ever changes its own default away from
+# `json`, this line silently pins it back — revisit when adopting a new base.
+- id: storage-domain
+  config:
+    backend: json
+    routes:
+      rpg_guild: sqlite
+
+- insert:
+    - id: rpg-storage-sqlite
+      name: '@deepseek-ai/dsh-storage-sqlite'
+      config:
+        path: !!js dshHomePath('storages', 'rpg_guild.db')
+
+    - id: rpg-guild
+      name: '/Users/dyk/opt/project/dsh-rpg/packages/core/src/plugin.ts'
+
+    - id: rpg-smoke
+      name: '/Users/dyk/opt/project/dsh-rpg/dev/smoke.ts'

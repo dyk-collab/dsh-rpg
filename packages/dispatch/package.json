@@ -1,0 +1,51 @@
+{
+  "name": "dsh-rpg-dispatch",
+  "version": "0.0.1",
+  "type": "module",
+  "description": "冒险者公会 dispatch: sends quests out on real sessions and sends review feedback back",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "src"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "dsh-rpg-core": "workspace:^"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-agent": "^0.1.0-rc.5",
+    "@deepseek-ai/dsh-llm": "^0.1.0-rc.5",
+    "@deepseek-ai/dsh-session": "^0.1.0-rc.5",
+    "@deepseek-ai/dsh-workspace": "^0.1.0-rc.5"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "link:../../../../open_project/deepseek-harness/vendor/cordis",
+    "@deepseek-ai/dsh-agent": "link:../../../../open_project/deepseek-harness/packages/core/agent",
+    "@deepseek-ai/dsh-agent-presets": "link:../../../../open_project/deepseek-harness/packages/preset/agent-presets",
+    "@deepseek-ai/dsh-llm": "link:../../../../open_project/deepseek-harness/packages/llm/llm",
+    "@deepseek-ai/dsh-session": "link:../../../../open_project/deepseek-harness/packages/core/session",
+    "@deepseek-ai/dsh-workspace": "link:../../../../open_project/deepseek-harness/packages/workspace/workspace"
+  },
+  "publishConfig": {
+    "main": "lib/index.js",
+    "types": "lib/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./lib/index.d.ts",
+        "default": "./lib/index.js"
+      },
+      "./src/*": "./src/*",
+      "./package.json": "./package.json"
+    }
+  }
+}

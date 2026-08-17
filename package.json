@@ -1,0 +1,18 @@
+{
+  "name": "dsh-rpg-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "冒险者公会 — an RPG guild layer for DeepSeek Harness, built purely as plugins",
+  "scripts": {
+    "typecheck": "tsc",
+    "clean": "rm -rf packages/*/lib"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "link:../../open_project/deepseek-harness/vendor/cordis",
+    "@deepseek-ai/dsh-agent": "link:../../open_project/deepseek-harness/packages/core/agent",
+    "@deepseek-ai/dsh-agent-presets": "link:../../open_project/deepseek-harness/packages/preset/agent-presets",
+    "@types/node": "^22.10.0",
+    "typescript": "~5.7.2"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "dsh-rpg-roster",
+  "version": "0.0.1",
+  "type": "module",
+  "description": "冒险者公会 roster: authors an adventurer's preset directory from a form",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./src/*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "main": "lib/index.js",
+    "types": "lib/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./lib/index.d.ts",
+        "default": "./lib/index.js"
+      },
+      "./src/*": "./src/*",
+      "./package.json": "./package.json"
+    }
+  },
+  "files": ["lib", "src"],
+  "license": "MIT",
+  "dependencies": {
+    "dsh-rpg-core": "workspace:^",
+    "js-yaml": "^4.2.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-agent-presets": "^0.1.0-rc.5"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "link:../../../../open_project/deepseek-harness/vendor/cordis",
+    "@deepseek-ai/dsh-agent-presets": "link:../../../../open_project/deepseek-harness/packages/preset/agent-presets",
+    "@types/js-yaml": "^4.0.9"
+  }
+}

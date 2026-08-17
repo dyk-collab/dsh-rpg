@@ -1,0 +1,39 @@
+# Development overlay: the full host stack plus the guild's API bridge.
+#   pnpm dsh web --patch /Users/dyk/opt/project/dsh-rpg/dev/api.yml
+# The guild takes the navigation column, and `sidebar` is single-occupant:
+# two registrations cannot coexist, so dsh's own sidebar stands down. Our
+# registration re-declares the child seats it declared, so the workspace
+# browser and the settings entry keep working inside our chrome.
+- id: ui-sidebar
+  disabled: true
+
+- id: storage-domain
+  config:
+    backend: json
+    routes:
+      rpg_guild: sqlite
+
+- insert:
+    - id: rpg-storage-sqlite
+      name: '@deepseek-ai/dsh-storage-sqlite'
+      config:
+        path: !!js dshHomePath('storages', 'rpg_guild.db')
+
+    - id: rpg-guild
+      name: '/Users/dyk/opt/project/dsh-rpg/packages/core/src/plugin.ts'
+
+    - id: rpg-dispatch
+      name: '/Users/dyk/opt/project/dsh-rpg/packages/dispatch/src/plugin.ts'
+
+    - id: rpg-roster
+      name: '/Users/dyk/opt/project/dsh-rpg/packages/roster/src/plugin.ts'
+      config:
+        template: minimal
+
+    - id: rpg-api
+      name: '/Users/dyk/opt/project/dsh-rpg/packages/api/src/index.ts'
+
+    # By PACKAGE NAME, not a path: the client-module scan resolves dsh.client
+    # from the profile directory, and an absolute path resolves to no package.
+    - id: rpg-client
+      name: 'dsh-rpg-client'

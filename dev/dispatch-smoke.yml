@@ -1,0 +1,25 @@
+# Development overlay for the DISPATCH smoke: guild + dispatch + one real quest.
+# This one costs real model calls. The core-only overlay is `cordis.yml`.
+#
+#   pnpm dsh web --patch /Users/dyk/opt/project/dsh-rpg/dev/dispatch-smoke.yml
+
+- id: storage-domain
+  config:
+    backend: json
+    routes:
+      rpg_guild: sqlite
+
+- insert:
+    - id: rpg-storage-sqlite
+      name: '@deepseek-ai/dsh-storage-sqlite'
+      config:
+        path: !!js dshHomePath('storages', 'rpg_guild.db')
+
+    - id: rpg-guild
+      name: '/Users/dyk/opt/project/dsh-rpg/packages/core/src/plugin.ts'
+
+    - id: rpg-dispatch
+      name: '/Users/dyk/opt/project/dsh-rpg/packages/dispatch/src/plugin.ts'
+
+    - id: rpg-dispatch-smoke
+      name: '/Users/dyk/opt/project/dsh-rpg/dev/dispatch-smoke.ts'

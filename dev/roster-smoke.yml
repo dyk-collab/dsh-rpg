@@ -1,0 +1,30 @@
+# Development overlay for the ROSTER smoke: guild + dispatch + roster.
+# Costs one real model call.
+#
+#   pnpm dsh web --patch /Users/dyk/opt/project/dsh-rpg/dev/roster-smoke.yml
+
+- id: storage-domain
+  config:
+    backend: json
+    routes:
+      rpg_guild: sqlite
+
+- insert:
+    - id: rpg-storage-sqlite
+      name: '@deepseek-ai/dsh-storage-sqlite'
+      config:
+        path: !!js dshHomePath('storages', 'rpg_guild.db')
+
+    - id: rpg-guild
+      name: '/Users/dyk/opt/project/dsh-rpg/packages/core/src/plugin.ts'
+
+    - id: rpg-dispatch
+      name: '/Users/dyk/opt/project/dsh-rpg/packages/dispatch/src/plugin.ts'
+
+    - id: rpg-roster
+      name: '/Users/dyk/opt/project/dsh-rpg/packages/roster/src/plugin.ts'
+      config:
+        template: minimal
+
+    - id: rpg-roster-smoke
+      name: '/Users/dyk/opt/project/dsh-rpg/dev/roster-smoke.ts'
