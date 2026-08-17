@@ -25,9 +25,13 @@
       "./package.json": "./package.json"
     }
   },
-  "files": ["lib", "src"],
+  "files": [
+    "lib",
+    "src"
+  ],
   "license": "MIT",
   "dependencies": {
+    "dsh-rpg-client": "workspace:^",
     "dsh-rpg-core": "workspace:^",
     "dsh-rpg-dispatch": "workspace:^",
     "dsh-rpg-roster": "workspace:^"

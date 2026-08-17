@@ -133,12 +133,30 @@ overlay 会挂上 SQLite 路由、公会服务与冒烟插件。冒烟结果直�
 - 释放掉的会话可以 `resume()` + 重跑同一个 setup + `followup()` **续上**，上下文完整，且复用同一个 sessionId。
 - `attachSession()` 接受我们建的会话——header 的 cwd 通过了规范路径校验。
 - `turn/end` 会话事件是可靠的交付信号；用它而不是 `whenIdle()`（后者在 followup 刚入队时可能立即 resolve）。
+- `theme.overrideTokens` 的键**必须是完整变量名**（`--dsw-alias-bg-layer-1`），presenter 原样 `setProperty`，短名（`bg-layer-1`）会被 CSSOM 静默忽略、整层无声失效。且该 seam 接受任意 `--dsw-*` 变量——字体（`--dsw-font-family`）、阴影（`--dsw-shadow-lv*`）、specific 层（输入框 `--dsw-specific-input-major`、气泡 `--dsw-specific-bubble`）都能覆盖，因为 token 以 inline style 打在 `body` 上、压过样式表里的定义。
+- 上一条的推论，公会靠它吃饭：`--dsw-rpg-*` **一整套公会私有材质**（羊皮纸、鎏金三阶、板面、木料、火漆）也走同一个 seam，因而免费拥有深浅两套值。这是必需品而非风格：海报是羊皮纸、它身后的面板是石头，两者不可能同时来自 `bg-layer-2`。组件一律经 `rpg.tsx` 的 `C` 读取，**不要把 `--dsw-rpg-*` 直接写进组件**。
+- **字体栈按字符逐个解析，不是按整串。** 中文艺术字族大多不带（或只带丑的/倾斜的）拉丁字形：`隶变` 的拉丁是斜的，把它放在栈首会让侧栏里每一个会话标题、工作区名和时间戳变成斜体。所以每个栈都以一个拉丁族打头（`Luminari` / `Trattatello` / `Palatino`），CJK 自然落到后面的中文族。系统字体清单见 [memory](../../../.claude/projects/-Users-dyk-opt-project-dsh-rpg/memory/mac-cjk-font-inventory.md)——这台机器**没有** `PingFang SC`、`Kaiti SC`、`Iowan Old Style`。
+- **插件带自己的资源**（`packages/client/assets/`，经 `/rpg-asset` 送出）。曾经以为「不引入资源文件」是条戒律——不是，CLAUDE.md 只禁止改 dsh 源码。程序化 SVG 纹章顶不了美术：抽象图形贴在悬赏令上，画得再讲究也像占位符。
+  - **字体**（`assets/fonts/`，OFL）：思源宋体 Heavy 走 `TITLE`（金属上凿出来的字），马善政毛笔楷书走 `HAND`（纸上写出来的字）。这个分工是**材质规则**：铭牌/面板/CTA 是刻的，海报/写字条/会话内悬赏条是写的。
+  - **画作**（`assets/art/`）：5 张场景图，源图在仓库根的 `arts/`（未跟踪），用 `sips -Z 560 -s formatOptions 62` 压成约 45KB 的派生图；`hall.jpg` 是页面背后那张大厅。**别把源 PNG 直接装进包**——单张 2.5MB。
+  - `Scene` 按 quest id 的哈希同时选**图**和**裁切位置**，所以 5 张图铺满一墙悬赏时，重复的两张看着像同一地点的两个视角，而不是同一张图贴了两次。
+  - 背景大厅压着 `--dsw-rpg-hall-scrim`（深浅两值）。这层必须重：页面上每一行字都要透过它读。
+  - **务必保留 Google 的 unicode-range 分片**（每族约 100 片）。整族 3MB+，但浏览器只取该屏真正用到的那几片——实测首屏 29 片约 1.8MB，之后走缓存。合并成单文件会让每次加载都背上全族。
+  - 宿主用 `serveAssets()`（[packages/api/src/assets.ts](packages/api/src/assets.ts)）在 `/rpg-asset` 上开只读路由，路径经 resolve 后校验必须落在资产根内、且只放行 `.woff2/.css/.txt/.jpg/.png`。客户端半在 `apply()` 里插 `<link>`，卸载时摘掉。
+  - 资产目录靠 `require.resolve('dsh-rpg-client/package.json')` 定位，**不是**相对本文件的路径——两个包是各自安装的。因此 `dsh-rpg-api` 依赖 `dsh-rpg-client`（仅为解析路径，不加载其代码），且 client 的 `files` 必须含 `assets`。
+- **纸是靠三层噪声 + 一个位移遮罩做出来的**，不是靠一个米色背景。
+  - `agedPaper()` 叠了四边卷边、茶渍，再压 `PAPER_BLOTCH`/`PAPER_MOTTLE`/`PARCHMENT_GRAIN` 三个不同尺度的湍流。**不要加折痕**——试过，海报尺寸下那道亮脊读成接缝或镜头光斑，平的更像纸。纤维 alpha 从 .06 提到 .13——**低于 .10 根本看不见**，那正是先前悬赏卡看着像米色 div 的原因。
+  - **不要画帘纹（laid lines）**。帘纹属于抄造纸，羊皮纸是兽皮；加过一版横帘纹，每张悬赏立刻变成横线笔记本。
+  - 撕边是 `deckle(id)`：一个矩形被 `feDisplacementMap` 推乱后当 CSS mask。它取代了原来 50 齿的锯齿 SVG——等距三角形看着像花边剪刀剪的。
+  - **mask 会裁掉 `box-shadow`**。所以阴影、悬停抬升、选中金边全部改用外层 wrapper 上的 `filter: drop-shadow()`（叠两层 1px 金色就能描出跟着撕边走的轮廓）。同理，**任何探出纸面的东西（图钉、火漆绶带）必须放在被 mask 的 div 外面**，否则会被齐边削掉。
+- **终态悬赏盖 `MagicSeal`**：法阵式印章（刻度环 + 六芒星 + 节点 + 中央「验」/「废」）。关键是 `mixBlendMode: 'multiply'`——那让它读成渗进纸里的印泥而不是贴上去的徽章，纸的纤维和污渍会透过来。位置压在 56% 而不是居中：印泥叠在深色画面上会糊，落在纸上才清楚。
+  - 印章的旋转在外层、按压动画在内层。`transform` 关键帧会整体替换该属性，写在一起会把倾角吃掉。
 
 - `dsh-rpg-roster` —— `ctx.rpgRoster`（表单化招募：生成 preset 目录、组装、skill、展示元信息）。[dev/roster-smoke.ts](dev/roster-smoke.ts) 21 项全过。
 
 - `dsh-rpg-api` —— `/api/rpg` 一条 JSON 路由，浏览器半的全部入口。已用 curl 验证状态码与领域拒绝透传。
 
-- `dsh-rpg-client` —— 浏览器半：公会大厅面板（`shell.overlay`）+ 侧边栏入口（`sidebar.footer.action`）。已验证 bundle 进入启动图并对外服务。
+- `dsh-rpg-client` —— 浏览器半：公会大厅面板（`shell.overlay`）+ 侧边栏入口（`sidebar.footer.action`）。已验证 bundle 进入启动图并对外服务。RPG 视觉层已落地：**深蓝黑底 + 鎏金重框 + 羊皮纸海报**的暗黑奇幻语言（`src/client/rpg.tsx`），theme token 全量覆盖（含对话/输入框/气泡/字体/阴影），深浅两个模式均已截图验证。悬赏栏的骨架是「左状态栏 + 海报网格 + 右详情面板」：评审需要写字，输入框与三种裁决塞不进海报，只能给它一块自己的地方。
 
 **未开始**：bundle 打包（`dsh.bundle` + 一键安装）、`tools`（面向模型的显式交付）、命令。
 

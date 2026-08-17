@@ -23,6 +23,7 @@ import { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import { AdventurerId, GuildError, QuestId } from 'dsh-rpg-core'
 import { DispatchError } from 'dsh-rpg-dispatch'
 import { RosterError } from 'dsh-rpg-roster'
+import { serveAssets } from './assets.ts'
 
 export const name = 'rpg-api'
 export const inject = ['webServer', 'rpgGuild', 'rpgDispatch', 'rpgRoster', 'workspaceRegistry']
@@ -89,6 +90,10 @@ function isDomainRefusal(error: unknown): boolean {
 }
 
 export function apply(ctx: Context): void {
+  // The browser half's display faces. Separate route, separate module: it is
+  // a read-only file server with none of the bridge's semantics.
+  serveAssets(ctx)
+
   /** Every operation the browser half can invoke. */
   const ops: Record<string, (args: Record<string, unknown> | undefined) => Promise<unknown>> = {
     /**

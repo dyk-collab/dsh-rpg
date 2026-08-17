@@ -11,43 +11,43 @@
  * the main area; picking a session clears it and the conversation shows
  * through. That is why the column holds no board of its own.
  *
+ * The column is the hall's stone wall: sidebar-fill token, lamplight falling
+ * from the sign, an inner shadow off its right edge so the page beside it reads
+ * as lit while the wall recedes. The rehosted session browser keeps rendering
+ * its own rows inside this chrome — its colors follow the sidebar tokens the
+ * theme layer overrides, which is what keeps one column from being two worlds.
+ *
  * @module dsh-rpg-client/client/GuildSidebar
  */
 
 import { useEffect, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react'
 import { setRailWidth, show, useHall, type View } from './store.ts'
-import { DISPLAY } from './theme.ts'
+import { BRUSH, FANTASY, TITLE } from './theme.ts'
+import { BillIcon, C, Coin, FINE_GRAIN, frame, Lozenge, RpgFx, SwordsIcon } from './rpg.tsx'
 
-const V = {
-  ground: 'var(--dsw-alias-bg-layer-2)',
-  rule: 'var(--dsw-alias-border-l1)',
-  ruleStrong: 'var(--dsw-alias-border-l2)',
-  ink: 'var(--dsw-alias-label-primary)',
-  inkSoft: 'var(--dsw-alias-label-secondary)',
-  inkFaint: 'var(--dsw-alias-label-tertiary)',
-  brass: 'var(--dsw-alias-state-warn-primary)',
-  wax: 'var(--dsw-alias-state-error-primary)',
-  hover: 'var(--dsw-alias-interactive-bg-hover)',
-  active: 'var(--dsw-alias-interactive-bg-active)',
-}
+/** The rail's own tone: the sidebar token, so dsh's rehosted rows agree. */
+const RAIL = 'var(--dsw-specific-sidebar-fill)'
 
-/** The guild crest, inline so it needs no asset route. */
+/** The guild crest, inline so it needs no asset route; breathes like a
+ * lantern via the rpg-ember keyframes. */
 function Crest({ size = 28 }: { size?: number }): ReactElement {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true"
+      style={{ animation: 'rpg-ember 3.6s ease-in-out infinite' }}>
       <path d="M16 2 L29 7 v10 c0 7-6 12-13 15 C9 29 3 24 3 17 V7 Z"
-        fill="none" stroke={V.brass} strokeWidth="1.5" />
-      <path d="M16 9 v13 M11 13 l5-4 5 4" fill="none" stroke={V.brass}
+        fill="none" stroke={C.gold} strokeWidth="1.5" />
+      <path d="M16 9 v13 M11 13 l5-4 5 4" fill="none" stroke={C.gold}
         strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="16" cy="24.5" r="1.5" fill={V.brass} />
+      <circle cx="16" cy="24.5" r="1.5" fill={C.gold} />
     </svg>
   )
 }
 
-/** One destination in the column. */
+/** One destination in the column: a carved plate, gilt-lit when it is the
+ * page being shown — the same treatment the board's own rail uses. */
 function NavRow(
   { icon, label, badge, active, onClick, wide }: {
-    icon: string
+    icon: ReactNode
     label: string
     badge?: number | undefined
     active: boolean
@@ -58,14 +58,17 @@ function NavRow(
   const [hover, setHover] = useState(false)
   const style: CSSProperties = {
     display: 'flex', alignItems: 'center', gap: 10,
-    width: '100%', padding: wide ? '7px 12px' : '7px 0',
+    width: '100%', padding: wide ? '8px 11px' : '8px 0',
     justifyContent: wide ? 'flex-start' : 'center',
-    background: active ? V.active : hover ? V.hover : 'transparent',
-    border: 'none',
-    borderLeft: `2px solid ${active ? V.brass : 'transparent'}`,
-    color: active ? V.ink : V.inkSoft,
+    background: active
+      ? 'linear-gradient(90deg, rgba(217,178,58,.20), rgba(217,178,58,.05))'
+      : hover ? C.hover : 'transparent',
+    border: `1px solid ${active ? C.goldDim : 'transparent'}`,
+    borderRadius: 2,
+    boxShadow: active ? 'inset 0 0 12px rgba(233,205,125,.16), 0 1px 4px rgba(0,0,0,.3)' : 'none',
+    color: active ? C.gold : hover ? C.ink : C.inkSoft,
     cursor: 'pointer', fontSize: 13, fontFamily: 'inherit', textAlign: 'left',
-    transition: 'background .12s',
+    transition: 'background .12s, color .12s',
   }
   return (
     <button
@@ -76,28 +79,31 @@ function NavRow(
       onMouseLeave={() => setHover(false)}
       style={style}
     >
-      <span style={{ fontSize: 14, width: 16, textAlign: 'center', color: active ? V.brass : V.inkFaint }}>
+      <span style={{
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        width: 16, color: active ? C.gold : C.inkFaint,
+      }}>
         {icon}
       </span>
-      {wide ? <span style={{ flex: 1, fontFamily: DISPLAY, letterSpacing: .8 }}>{label}</span> : null}
+      {wide ? <span style={{ flex: 1, fontFamily: BRUSH, letterSpacing: 2.5 }}>{label}</span> : null}
       {wide && badge !== undefined && badge > 0
-        ? <span style={{ fontSize: 11, color: V.brass, fontVariantNumeric: 'tabular-nums' }}>{badge}</span>
+        ? <span style={{ fontSize: 11, color: active ? C.gold : C.goldDim, fontVariantNumeric: 'tabular-nums' }}>{badge}</span>
         : null}
     </button>
   )
 }
 
-/** A ruled section title. */
+/** A ruled section title with a small lozenge. */
 function Rule({ children }: { children: ReactNode }): ReactElement {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 12px 6px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '15px 12px 7px' }}>
       <span style={{
-        fontFamily: DISPLAY, fontSize: 10.5, letterSpacing: 2,
-        color: V.inkFaint, textTransform: 'uppercase',
+        fontFamily: BRUSH, fontSize: 11, letterSpacing: 3, color: C.inkFaint,
       }}>
         {children}
       </span>
-      <span style={{ flex: 1, height: 1, background: V.rule }} />
+      <span style={{ flex: 1, height: 1, background: C.rule }} />
+      <Lozenge size={6} tone={C.goldDim} />
     </div>
   )
 }
@@ -128,35 +134,73 @@ export function GuildSidebar(props: GuildSidebarProps): ReactElement {
   return (
     <div style={{
       height: '100%', display: 'flex', flexDirection: 'column',
-      background: V.ground, color: V.ink,
-      borderRight: `1px solid ${V.ruleStrong}`,
-      fontSize: 12, overflow: 'hidden',
+      background: RAIL,
+      // A quiet wall: lamplight falling from the sign, floor shadow pooling at
+      // the bottom, near-invisible surface noise. The theme work is done by
+      // the ornaments, never by texture behind text.
+      backgroundImage: 'linear-gradient(180deg, rgba(217,178,58,.07), transparent 160px), '
+        + 'radial-gradient(140% 50% at 50% 106%, rgba(0,0,0,.30), transparent 62%), '
+        + FINE_GRAIN,
+      color: C.ink,
+      borderRight: `1px solid ${C.ruleStrong}`,
+      boxShadow: 'inset -12px 0 20px -14px rgba(0,0,0,.7)',
+      fontSize: 12, fontFamily: BRUSH, overflow: 'hidden',
     }}>
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 10,
-        padding: wide ? '14px 12px 12px' : '14px 0 12px',
-        justifyContent: wide ? 'flex-start' : 'center',
-        borderBottom: `1px solid ${V.rule}`,
-      }}>
-        <Crest size={wide ? 28 : 24} />
-        {wide ? (
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: DISPLAY, fontSize: 15, letterSpacing: 1.5 }}>冒险者公会</div>
-            <div style={{ fontSize: 10, color: V.inkFaint, marginTop: 1 }}>已发放 ◈ {purse}</div>
+      <RpgFx />
+      {/* The guild sign, hung from the rail's top edge on two rope lines;
+          the whole hanging assembly sways gently, and the lantern behind it
+          throws a breathing halo down the wall. */}
+      <div style={{ position: 'relative', padding: wide ? '0 12px 10px' : '0 6px 10px' }}>
+        <div aria-hidden style={{
+          position: 'absolute', inset: '-10px -20px auto', height: 130, pointerEvents: 'none',
+          background: 'radial-gradient(60% 70% at 50% 0%, rgba(217,178,58,.18), transparent 72%)',
+          animation: 'rpg-lantern 3.8s ease-in-out infinite',
+        }} />
+        <div style={{ animation: 'rpg-sway 5.4s ease-in-out infinite alternate', transformOrigin: '50% -4px' }}>
+          <div aria-hidden style={{ display: 'flex', justifyContent: 'space-between', padding: '0 22%' }}>
+            <span style={{ width: 1, height: 9, background: C.goldDim }} />
+            <span style={{ width: 1, height: 9, background: C.goldDim }} />
           </div>
-        ) : null}
+          <div style={{
+            position: 'relative',
+            display: 'flex', alignItems: 'center', gap: 10,
+            padding: wide ? '11px 12px' : '11px 0',
+            justifyContent: wide ? 'flex-start' : 'center',
+            background: `linear-gradient(180deg, ${C.panel}, ${C.panelDeep})`,
+            ...frame({ radius: 2 }),
+          }}>
+            <Crest size={wide ? 28 : 24} />
+            {wide ? (
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontFamily: TITLE, fontSize: 17, letterSpacing: 3, color: C.gold }}>冒险者公会</div>
+                <div style={{
+                  display: 'flex', alignItems: 'center', gap: 4,
+                  fontSize: 10, color: C.inkFaint, marginTop: 3,
+                }}>
+                  <span>已发放</span>
+                  <Coin size={10} />
+                  <span style={{ fontFamily: FANTASY, fontVariantNumeric: 'tabular-nums' }}>{purse}</span>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
       </div>
 
-      <div style={{ padding: wide ? '10px 12px 4px' : '10px 6px 4px' }}>
+      <div style={{ padding: wide ? '0 12px 4px' : '0 6px 4px' }}>
         <button
           type="button"
-          onClick={startSession}
+          // Clearing the view first is what makes the click VISIBLE: the new
+          // session opens on the conversation surface, which the guild page
+          // overlay would otherwise keep covered.
+          onClick={() => { show(undefined); startSession() }}
           title="新的对话"
           style={{
-            width: '100%', padding: wide ? '7px 10px' : '7px 0',
-            fontFamily: 'inherit', fontSize: 12, color: V.wax,
-            background: 'transparent', border: `1px solid ${V.ruleStrong}`,
-            borderRadius: 3, cursor: 'pointer',
+            width: '100%', padding: wide ? '8px 10px' : '8px 0',
+            fontFamily: BRUSH, letterSpacing: 2.5, fontSize: 12.5, color: C.gold,
+            background: 'transparent', border: `1px solid ${C.ruleStrong}`,
+            outline: `1px solid ${C.rule}`, outlineOffset: -3,
+            borderRadius: 2, cursor: 'pointer',
           }}
         >
           {wide ? '✦ 新的对话' : '✦'}
@@ -164,15 +208,16 @@ export function GuildSidebar(props: GuildSidebarProps): ReactElement {
       </div>
 
       <Rule>{wide ? '公会' : '·'}</Rule>
-      <NavRow icon="◈" label="悬赏栏" badge={open + review} active={view === 'board'} wide={wide} onClick={() => go('board')} />
-      <NavRow icon="⚔" label="冒险者名册" badge={board?.adventurers.length} active={view === 'roster'} wide={wide} onClick={() => go('roster')} />
+      <div style={{ padding: wide ? '0 12px' : '0 6px', display: 'grid', gap: 3 }}>
+        <NavRow icon={<BillIcon />} label="悬赏栏" badge={open + review} active={view === 'board'} wide={wide} onClick={() => go('board')} />
+        <NavRow icon={<SwordsIcon />} label="冒险者名册" badge={board?.adventurers.length} active={view === 'roster'} wide={wide} onClick={() => go('roster')} />
+      </div>
 
       {/* The shipped workspace/session browser, rehosted. It draws its own
           section header, so the guild does NOT add one — two headings over one
-          list reads as a bug. Its copy is renamed through the locale layer
-          instead, in `index.tsx`. */}
+          list reads as a bug. */}
       <div
-        style={{ flex: 1, overflowY: 'auto', minHeight: 0 }}
+        style={{ flex: 1, overflowY: 'auto', minHeight: 0, marginTop: 4 }}
         // Picking a session means leaving the guild pages, otherwise the
         // conversation it selects would stay hidden behind them.
         onClickCapture={() => show(undefined)}
@@ -180,7 +225,7 @@ export function GuildSidebar(props: GuildSidebarProps): ReactElement {
         {renderSlot('sidebar.workspaces', { wide, expandSidebar: () => {} } as never)}
       </div>
 
-      <div style={{ borderTop: `1px solid ${V.rule}`, padding: 6 }}>
+      <div style={{ borderTop: `1px solid ${C.rule}`, padding: 6 }}>
         {renderSlot('sidebar.settings', { wide } as never)}
       </div>
     </div>

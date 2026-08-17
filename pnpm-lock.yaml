@@ -26,6 +26,9 @@ importers:
 
   packages/api:
     dependencies:
+      dsh-rpg-client:
+        specifier: workspace:^
+        version: link:../client
       dsh-rpg-core:
         specifier: workspace:^
         version: link:../core

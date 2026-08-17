@@ -33,7 +33,32 @@ import { GUILD_TOKENS } from './theme.ts'
 
 export const inject = ['slots', 'workspaces', 'theme']
 
+/**
+ * Where the host mounts the guild's vendored display faces, and the stylesheet
+ * that declares them. It is a <link> rather than an inlined @font-face block
+ * because the file is ~200 unicode-range rules: parsing it once from a cached
+ * stylesheet beats shipping it inside the JS bundle on every load.
+ */
+const FONT_CSS = '/rpg-asset/fonts/fonts.css'
+
+/**
+ * Attach the font stylesheet to the document, and take it away again when the
+ * plugin unloads — the guild's faces should leave with the guild.
+ */
+function loadFonts(): () => void {
+  const link = document.createElement('link')
+  link.rel = 'stylesheet'
+  link.href = FONT_CSS
+  link.dataset['rpgGuild'] = 'fonts'
+  document.head.appendChild(link)
+  return () => { link.remove() }
+}
+
 export function apply(ctx: ClientContext): void {
+  // Before the theme layer: the token layer names these families, and a face
+  // that arrives late reflows every heading the user is already looking at.
+  ctx.effect(loadFonts, 'rpg: display faces')
+
   // Re-skin every dsh surface. Disposed with the plugin, so unloading the
   // guild returns the app to its own palette.
   ctx.effect(() => ctx.theme.overrideTokens('dsh-rpg-client', GUILD_TOKENS), 'rpg: theme layer')

@@ -18,6 +18,7 @@
     "./package.json": "./package.json"
   },
   "files": [
+    "assets",
     "lib"
   ],
   "license": "MIT",

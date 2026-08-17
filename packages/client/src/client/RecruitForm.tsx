@@ -19,27 +19,22 @@ import { Button, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { call, type Adventurer, type McpInput, type SkillInput } from './api.ts'
 import { act, closeForm, useHall, type FormMode } from './store.ts'
 import { T } from './tokens.ts'
+import { BRUSH } from './theme.ts'
+import { C, FIELD_WELL, Lozenge } from './rpg.tsx'
 
 const textarea = {
+  ...FIELD_WELL,
   width: '100%',
   padding: '6px 9px',
-  borderRadius: 6,
   fontSize: 12,
   resize: 'vertical' as const,
-  fontFamily: 'inherit',
-  background: T.sunken,
-  color: T.label,
-  border: `1px solid ${T.border}`,
   boxSizing: 'border-box' as const,
 }
 
 const select = {
+  ...FIELD_WELL,
   padding: '5px 8px',
-  borderRadius: 6,
   fontSize: 12,
-  background: T.sunken,
-  color: T.label,
-  border: `1px solid ${T.border}`,
 }
 
 /** A labelled group, with the note that explains what the group does. */
@@ -56,7 +51,10 @@ function Field(
   )
 }
 
-/** A section banner carrying whether its contents reach the model. */
+/** A section banner carrying whether its contents reach the model. The
+ * reaches-the-model mark is styled as an inked stamp — it is the one line the
+ * whole game-layer discipline hangs on, so it should read as officialdom, not
+ * as a caption. */
 function Band({ title, reaches }: { title: string; reaches: boolean }): ReactElement {
   return (
     <div style={{
@@ -65,10 +63,18 @@ function Band({ title, reaches }: { title: string; reaches: boolean }): ReactEle
       paddingBottom: 6,
       borderBottom: `1px solid ${T.border}`,
     }}>
-      <span style={{ fontSize: 11, letterSpacing: .6, textTransform: 'uppercase', color: T.labelSecondary }}>
+      <Lozenge size={6} tone={C.gold} />
+      <span style={{
+        fontFamily: BRUSH, fontSize: 12.5, letterSpacing: 3, color: C.gold,
+      }}>
         {title}
       </span>
-      <span style={{ fontSize: 10, color: reaches ? T.warn : T.labelTertiary }}>
+      <span style={{
+        fontSize: 9.5, letterSpacing: 1, padding: '1px 6px', borderRadius: 2,
+        color: reaches ? T.warn : T.labelTertiary,
+        border: `1px solid ${reaches ? T.warn : T.border}`,
+        opacity: reaches ? 1 : .8,
+      }}>
         {reaches ? '进入模型上下文' : '仅界面展示'}
       </span>
     </div>
@@ -144,7 +150,9 @@ export function RecruitForm(): ReactElement | null {
         </div>
       }
     >
-      <div style={{ fontSize: 12, color: T.label, minWidth: 'min(520px, 70vw)' }}>
+      {/* `width` rather than `minWidth`: the modal sizes itself, and a min
+          wider than it renders pushed the model picker past its right edge. */}
+      <div style={{ fontSize: 12, color: T.label, width: 'min(520px, 70vw)', maxWidth: '100%' }}>
         <Band title="身份" reaches={false} />
         {editing ? null : (
           <Field label="id" note="会成为他的 preset 目录名，只能用小写字母、数字和连字符，之后不可更改。">
@@ -176,16 +184,20 @@ export function RecruitForm(): ReactElement | null {
 
         <Band title="模型" reaches />
         <Field label="provider 与模型" note="必填，不继承全局默认——背后跑哪个模型属于他的身份。">
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <select
               value={provider}
               onChange={e => { setProvider(e.target.value); setModel('') }}
-              style={{ ...select, flex: 1 }}
+              style={{ ...select, flex: '1 1 180px', minWidth: 0 }}
             >
               <option value="">选择 provider…</option>
               {providers.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
             </select>
-            <select value={model} onChange={e => setModel(e.target.value)} style={{ ...select, flex: 1 }}>
+            <select
+              value={model}
+              onChange={e => setModel(e.target.value)}
+              style={{ ...select, flex: '1 1 180px', minWidth: 0 }}
+            >
               <option value="">选择模型…</option>
               {models.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
             </select>
