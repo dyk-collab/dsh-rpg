@@ -8,11 +8,16 @@
  * the sidebar switch between guild pages and the conversation by simply
  * clearing the current view.
  *
- * The board is laid out as a bounty board is read: a rail of states down the
- * left, a wall of posters in the middle, and the one you have taken down open
- * on the right. That third region is not decoration — reviewing a delivery
- * needs a feedback field and three distinct verdicts, and those never fit
- * inside a poster without turning every card into a form.
+ * The board page has three depths, the way a hall actually hangs its bills.
+ * The OVERVIEW is five boards side by side — one per state of a quest's life —
+ * each with its bills pinned small; the whole guild's workload is readable
+ * from across the room. Stepping into a board opens the LANE: that state's
+ * posters at full size, a wall and nothing else. And clicking any bill —
+ * mini or full — takes THAT BILL down: it fills the main area as its own
+ * page, the sheet on one side and a stone panel on the other. A poster is a
+ * doorway, never a selection; there is no side panel tracking "the current
+ * bill", because reviewing a delivery needs a feedback field and three
+ * distinct verdicts, and those deserve a whole page, not a 330px gutter.
  *
  * All ornament comes from ./rpg.tsx so the pages, the rail and the
  * in-conversation bill speak one language.
@@ -25,27 +30,39 @@ import { call, type Adventurer, type Board, type Quest } from './api.ts'
 import { act, openForm, refresh, show, useHall } from './store.ts'
 import { BRUSH, FANTASY, HAND, TITLE } from './theme.ts'
 import {
-  agedPaper, BillIcon, BOARD_FACE, BOARD_FRAME, C, Coin, Corners, Cta, FIELD_WELL,
-  FINE_GRAIN, Fleuron, frame, Gold, GradeMeter, Hud, IconTile, InkStamp, Lozenge,
-  MagicSeal, Motes, PAPER_CARD, Pin, QuillIcon, RankBar, RefreshIcon, RewardTile,
-  RpgFx, ASSETS, Scrollwork, Scene, Seal, SectionHead, SpeechIcon, StampIcon,
-  SwordsIcon, tilt, TitlePlaque, VIGNETTE, WaxRibbon, deckle, type HudItem,
+  agedPaper, BackIcon, BillIcon, BOARD_FACE, BOARD_FRAME, C, Coin, Corners, Cta, FIELD_WELL,
+  FINE_GRAIN, Fleuron, frame, Gold, GradeMeter, hashOf, Hud, IconTile, InkStamp,
+  Lozenge, MagicSeal, Motes, PAPER_CARD, Pin, QuillIcon, RankBar, RefreshIcon,
+  RewardTile, RpgFx, ASSETS, Scene, Seal, SectionHead, SpeechIcon,
+  StampIcon, SwordsIcon, tilt, TitlePlaque, VIGNETTE, WaxRibbon, deckle,
+  type HudItem,
 } from './rpg.tsx'
 
-/** Which slice of the board the rail is showing. */
-type FilterKey = 'all' | 'open' | 'assigned' | 'active' | 'review' | 'settled'
+/** Which board of the hall the page has stepped into; undefined is the overview. */
+type LaneKey = 'open' | 'assigned' | 'active' | 'review' | 'settled'
 
 /**
- * The rail's entries. `settled` folds `done` and `failed` together: both are
- * over, and a lane each would be two mostly-empty columns.
+ * The five hanging boards. `settled` folds `done` and `failed` together: both
+ * are over, and a board each would be two mostly-empty columns — the minis'
+ * chops keep the two endings distinguishable.
+ *
+ * `empty` is what a bare board says, each in its own words: one generic shrug
+ * repeated five times across the wall would read as a rendering fault, not as
+ * five rooms that happen to be quiet.
  */
-const FILTERS: readonly { key: FilterKey; title: string; match: (quest: Quest) => boolean }[] = [
-  { key: 'all', title: '全部', match: () => true },
-  { key: 'open', title: '待领', match: q => q.status === 'open' },
-  { key: 'assigned', title: '已委派', match: q => q.status === 'assigned' },
-  { key: 'active', title: '远征中', match: q => q.status === 'active' },
-  { key: 'review', title: '待验收', match: q => q.status === 'review' },
-  { key: 'settled', title: '已结案', match: q => q.status === 'done' || q.status === 'failed' },
+const LANES: readonly {
+  key: LaneKey
+  title: string
+  /** The lane's identifying colour — worn by its lintel lozenge and count. */
+  tone: string
+  empty: string
+  match: (quest: Quest) => boolean
+}[] = [
+  { key: 'open', title: '待领', tone: C.gold, empty: '板上无单，写一张贴上来。', match: q => q.status === 'open' },
+  { key: 'assigned', title: '已委派', tone: C.steel, empty: '还没有人领命整装。', match: q => q.status === 'assigned' },
+  { key: 'active', title: '远征中', tone: C.moss, empty: '此刻无人在外。', match: q => q.status === 'active' },
+  { key: 'review', title: '待验收', tone: C.wax, empty: '还没有交付等你过目。', match: q => q.status === 'review' },
+  { key: 'settled', title: '已结案', tone: C.inkFaint, empty: '案卷还未写下第一笔。', match: q => q.status === 'done' || q.status === 'failed' },
 ]
 
 /** How each state reads on a poster and in the detail panel. */
@@ -154,10 +171,15 @@ function TopBar({ title, items }: { title: string; items: readonly HudItem[] }):
   )
 }
 
-/** One state in the board's left rail: a carved plate, gilt-lit when chosen. */
-function RailRow(
-  { title, count, active, onClick }: {
-    title: string; count: number; active: boolean; onClick: () => void
+/**
+ * One lane's tab in the passage bar a lane view wears: the rail's carved-plate
+ * grammar turned horizontal, so hopping between lanes never requires walking
+ * back out to the overview. The idle tab's lozenge keeps the lane's tone —
+ * the five colours are the same ones the overview's lintels taught.
+ */
+function LaneTab(
+  { title, tone, count, active, onClick }: {
+    title: string; tone: string; count: number; active: boolean; onClick: () => void
   },
 ): ReactElement {
   const [hover, setHover] = useState(false)
@@ -168,24 +190,24 @@ function RailRow(
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
       style={{
-        display: 'flex', alignItems: 'center', gap: 9,
-        width: '100%', padding: '9px 11px', textAlign: 'left',
-        fontFamily: BRUSH, fontSize: 13.5, letterSpacing: 2.5,
+        display: 'inline-flex', alignItems: 'center', gap: 7,
+        padding: '7px 13px',
+        fontFamily: BRUSH, fontSize: 12.5, letterSpacing: 2,
         color: active ? C.gold : hover ? C.ink : C.inkSoft,
         background: active
-          ? 'linear-gradient(90deg, rgba(217,178,58,.20), rgba(217,178,58,.05))'
+          ? 'linear-gradient(180deg, rgba(217,178,58,.18), rgba(217,178,58,.05))'
           : hover ? C.hover : 'transparent',
-        border: `1px solid ${active ? C.goldDim : 'transparent'}`,
+        border: `1px solid ${active ? C.goldDim : C.rule}`,
         borderRadius: 2,
-        boxShadow: active ? 'inset 0 0 12px rgba(233,205,125,.16), 0 1px 4px rgba(0,0,0,.3)' : 'none',
+        boxShadow: active ? 'inset 0 0 10px rgba(233,205,125,.15), 0 1px 4px rgba(0,0,0,.3)' : 'none',
         cursor: 'pointer',
         transition: 'background .12s, color .12s',
       }}
     >
-      <Lozenge size={7} filled={active} tone={active ? C.gold : C.inkFaint} />
-      <span style={{ flex: 1 }}>{title}</span>
+      <Lozenge size={6} filled={active} tone={active ? C.gold : tone} />
+      <span>{title}</span>
       <span style={{
-        fontFamily: FANTASY, fontSize: 12, fontVariantNumeric: 'tabular-nums',
+        fontFamily: FANTASY, fontSize: 11.5, fontVariantNumeric: 'tabular-nums',
         color: active ? C.gold : C.inkFaint,
       }}>
         {count}
@@ -197,33 +219,37 @@ function RailRow(
 /**
  * One poster nailed to the board: pinned, tilted, torn at the foot, sealed at
  * the bottom edge. Hovering straightens it — reaching for a bill lifts it off
- * the nail a little. The rise-in stagger lives on an outer wrapper so its
+ * the nail a little. Clicking it is not a selection but a departure: the bill
+ * becomes its own page. The rise-in stagger lives on an outer wrapper so its
  * transform animation cannot fight the tilt.
  */
 function Poster(
-  { quest, where, selected, onSelect, index }: {
-    quest: Quest; where: string; selected: boolean; onSelect: () => void; index: number
+  { quest, where, onOpen, index }: {
+    quest: Quest; where: string; onOpen: () => void; index: number
   },
 ): ReactElement {
   const [held, setHeld] = useState(false)
   const settled = quest.status === 'done' || quest.status === 'failed'
   const state = STATE[quest.status] ?? { label: quest.status, tone: C.inkFaint }
 
-  // A masked sheet cannot carry a box-shadow — the mask clips it — so depth,
-  // hover lift and the selected rim all become stacked drop-shadows on this
-  // wrapper, which follow the torn silhouette instead of a rectangle.
-  const lift = selected
-    ? `drop-shadow(0 0 1px ${C.gold}) drop-shadow(0 0 1px ${C.gold})`
-      + ' drop-shadow(0 0 14px rgba(233,205,125,.55)) drop-shadow(0 10px 18px rgba(0,0,0,.55))'
-    : held
-      ? 'drop-shadow(0 6px 12px rgba(0,0,0,.5)) drop-shadow(0 14px 24px rgba(0,0,0,.3))'
-      : 'drop-shadow(0 1px 2px rgba(0,0,0,.4)) drop-shadow(0 7px 14px rgba(0,0,0,.28))'
+  // A masked sheet cannot carry a box-shadow — the mask clips it — so depth
+  // and hover lift become stacked drop-shadows on this wrapper, which follow
+  // the torn silhouette instead of a rectangle.
+  const lift = held
+    ? 'drop-shadow(0 6px 12px rgba(0,0,0,.5)) drop-shadow(0 14px 24px rgba(0,0,0,.3))'
+    : 'drop-shadow(0 1px 2px rgba(0,0,0,.4)) drop-shadow(0 7px 14px rgba(0,0,0,.28))'
 
   return (
-    <div style={{ animation: `rpg-rise .34s ease-out ${Math.min(index, 11) * 45}ms backwards` }}>
+    // The hang offset staggers each column off the ruler line: real bills are
+    // pinned by hand, and three perfectly level rows read as a spreadsheet.
+    // Hash-derived (never random) so the wall holds still across re-renders.
+    <div style={{
+      animation: `rpg-rise .34s ease-out ${Math.min(index, 11) * 45}ms backwards`,
+      paddingTop: (hashOf(quest.id) >> 2) % 3 * 6,
+    }}>
       <button
         type="button"
-        onClick={onSelect}
+        onClick={onOpen}
         onMouseEnter={() => setHeld(true)}
         onMouseLeave={() => setHeld(false)}
         style={{
@@ -231,7 +257,7 @@ function Poster(
           display: 'block', width: '100%', padding: 0, border: 'none',
           background: 'none', textAlign: 'left', cursor: 'pointer',
           filter: settled ? `saturate(.72) ${lift}` : lift,
-          transform: settled ? 'none' : held || selected ? 'rotate(0deg) translateY(-3px)' : tilt(quest.id),
+          transform: settled ? 'none' : held ? 'rotate(0deg) translateY(-3px)' : tilt(quest.id),
           transition: 'transform .18s ease, filter .18s ease',
         }}
       >
@@ -266,18 +292,6 @@ function Poster(
               tone={quest.status === 'done' ? '#a3302a' : '#5f5a4e'}
             />
           </span>
-        ) : null}
-
-        {/* The picked poster carries a lit bead, exactly like the reference's
-            tracked bounty — the grid can be scanned for it at a glance. */}
-        {selected ? (
-          <span aria-hidden style={{
-            position: 'absolute', top: -7, right: -7,
-            width: 18, height: 18, borderRadius: '50%',
-            background: 'radial-gradient(circle at 40% 35%, #f4e0a6, #c9a227 60%, #6b5018)',
-            boxShadow: '0 0 12px rgba(233,205,125,.85)',
-            animation: 'rpg-beacon 1.9s ease-in-out infinite',
-          }} />
         ) : null}
 
         <div style={{
@@ -332,8 +346,12 @@ function Poster(
   )
 }
 
-/** The blank sheet at the end of the wall: the way to post a new bounty. */
-function PostTile({ onClick }: { onClick: () => void }): ReactElement {
+/**
+ * The blank sheet at the end of the wall: the way to post a new bounty.
+ * `compact` is its overview size — on the 待领 board it stands at the foot of
+ * the mini column, so posting is reachable without stepping into the lane.
+ */
+function PostTile({ onClick, compact = false }: { onClick: () => void; compact?: boolean }): ReactElement {
   const [hover, setHover] = useState(false)
   return (
     <button
@@ -344,19 +362,238 @@ function PostTile({ onClick }: { onClick: () => void }): ReactElement {
       style={{
         position: 'relative',
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        gap: 10, minHeight: 200, width: '100%', padding: 16,
+        gap: compact ? 6 : 10, minHeight: compact ? 88 : 200, width: '100%',
+        padding: compact ? 10 : 16,
         background: hover ? 'rgba(217,178,58,.07)' : 'transparent',
         border: `1px dashed ${hover ? C.gold : C.ruleStrong}`,
         borderRadius: 2,
-        color: hover ? C.gold : C.inkFaint,
+        // inkSoft, not inkFaint: the tile sits directly on timber, and the
+        // light palette's faint ink all but vanishes against the pale board.
+        color: hover ? C.gold : C.inkSoft,
         cursor: 'pointer',
         transition: 'background .14s, border-color .14s, color .14s',
       }}
     >
-      <Corners size={16} />
-      <QuillIcon size={26} />
-      <span style={{ fontFamily: BRUSH, fontSize: 13.5, letterSpacing: 2.5 }}>张贴新悬赏</span>
+      {compact ? null : <Corners size={16} />}
+      <QuillIcon size={compact ? 18 : 26} />
+      <span style={{ fontFamily: BRUSH, fontSize: compact ? 12 : 13.5, letterSpacing: 2.5 }}>张贴新悬赏</span>
     </button>
+  )
+}
+
+/**
+ * A poster at overview scale: the same aged, torn, pinned sheet as `Poster`,
+ * kept small enough that five boards of them share one wall. The lane's lintel
+ * already names the state, so the mini carries none of the poster's state
+ * dressing — the one exception is the settled board, which folds two endings
+ * together and needs the chop's colour to tell a paid bill from a torn one.
+ * Settled minis also drop their painting: the archive files its bills, it does
+ * not advertise them.
+ */
+function MiniPoster(
+  { quest, aside, index, onPick }: {
+    quest: Quest
+    /** The sheet's one line of context — who carries it, or where it points. */
+    aside: string
+    index: number
+    onPick: () => void
+  },
+): ReactElement {
+  const [held, setHeld] = useState(false)
+  const settled = quest.status === 'done' || quest.status === 'failed'
+  const lift = held
+    ? 'drop-shadow(0 5px 10px rgba(0,0,0,.5)) drop-shadow(0 10px 18px rgba(0,0,0,.3))'
+    : 'drop-shadow(0 1px 2px rgba(0,0,0,.4)) drop-shadow(0 5px 10px rgba(0,0,0,.26))'
+  return (
+    <div style={{ animation: `rpg-rise .3s ease-out ${Math.min(index, 9) * 40}ms backwards` }}>
+      <button
+        type="button"
+        // The whole board underneath is itself a doorway into the lane; the
+        // stop keeps one click from being both "this bill" and "this board".
+        onClick={e => { e.stopPropagation(); onPick() }}
+        onMouseEnter={() => setHeld(true)}
+        onMouseLeave={() => setHeld(false)}
+        style={{
+          position: 'relative',
+          display: 'block', width: '100%', padding: 0, border: 'none',
+          background: 'none', textAlign: 'left', cursor: 'pointer',
+          filter: settled ? `saturate(.72) ${lift}` : lift,
+          transform: settled ? 'none' : held ? 'rotate(0deg) translateY(-2px)' : tilt(quest.id),
+          transition: 'transform .16s ease, filter .16s ease',
+        }}
+      >
+        <div style={{
+          ...PAPER_CARD,
+          backgroundImage: agedPaper(quest.id),
+          position: 'relative',
+          padding: '10px 11px 11px',
+          opacity: settled ? .74 : 1,
+          WebkitMaskImage: deckle(quest.id),
+          maskImage: deckle(quest.id),
+          WebkitMaskSize: '100% 100%',
+          maskSize: '100% 100%',
+        }}>
+          <div style={{
+            fontFamily: HAND, fontSize: 14.5, lineHeight: 1.35, color: C.paperInk,
+            // Clear of the verdict chop, which overlays the sheet's corner.
+            paddingRight: settled ? 28 : 0,
+            display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+          }}>
+            {quest.title}
+          </div>
+          {settled ? null : <div style={{ marginTop: 8 }}><Scene id={quest.id} height={44} /></div>}
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            marginTop: 8, paddingTop: 7, borderTop: '1px solid rgba(96,66,22,.28)',
+          }}>
+            <Gold amount={quest.bounty} size={12} />
+            <span style={{
+              flex: 1, minWidth: 0, textAlign: 'right',
+              fontSize: 10.5, color: C.paperSoft,
+              overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis',
+            }}>
+              {aside}
+            </span>
+          </div>
+          {settled ? (
+            <span style={{ position: 'absolute', top: 7, right: 8 }}>
+              <InkStamp
+                char={quest.status === 'done' ? '验' : '废'}
+                size={24}
+                tone={quest.status === 'done' ? undefined : 'rgb(101,96,84)'}
+              />
+            </span>
+          ) : null}
+        </div>
+        {settled ? null : <Pin />}
+      </button>
+    </div>
+  )
+}
+
+/**
+ * One hanging board of the overview. The whole panel is a doorway — clicking
+ * anywhere on it steps into the lane, and clicking one bill steps in with that
+ * bill already in hand (the minis stop propagation so both gestures coexist).
+ * The lintel is a real button so the doorway exists for the keyboard too.
+ *
+ * `quests` is undefined while the board is still being read; the lane then
+ * hangs ghost sheets, torn like everything else on this wall.
+ */
+function LaneBoard(
+  { lane, quests, asideOf, index, onOpen, onPick, onPost }: {
+    lane: typeof LANES[number]
+    quests: readonly Quest[] | undefined
+    asideOf: (quest: Quest) => string
+    index: number
+    onOpen: () => void
+    onPick: (id: string) => void
+    onPost?: (() => void) | undefined
+  },
+): ReactElement {
+  const [hover, setHover] = useState(false)
+  return (
+    <div
+      onClick={onOpen}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        position: 'relative', flex: '1 0 176px', minWidth: 0,
+        display: 'flex', flexDirection: 'column',
+        background: C.timber,
+        backgroundImage: BOARD_FACE,
+        ...frame({ weight: 'heavy', lit: hover }),
+        cursor: 'pointer',
+        animation: `rpg-rise .34s ease-out ${index * 55}ms backwards`,
+        transition: 'box-shadow .16s',
+      }}
+    >
+      <Corners size={14} />
+
+      {/* The carved lintel: the lane's name, its tone, its count. */}
+      <button
+        type="button"
+        onClick={e => { e.stopPropagation(); onOpen() }}
+        style={{
+          flex: 'none', display: 'flex', alignItems: 'center', gap: 8,
+          margin: 0, padding: '11px 13px 9px', width: '100%',
+          background: `linear-gradient(180deg, ${C.raised}, rgba(0,0,0,.12))`,
+          border: 'none', borderBottom: `1px solid ${C.rule}`,
+          textAlign: 'left', cursor: 'pointer',
+        }}
+      >
+        <Lozenge size={8} tone={lane.tone} />
+        <span style={{
+          fontFamily: BRUSH, fontSize: 14.5, letterSpacing: 3,
+          color: hover ? C.gold : C.ink, transition: 'color .12s',
+        }}>
+          {lane.title}
+        </span>
+        <span style={{ flex: 1 }} />
+        <span style={{
+          fontFamily: FANTASY, fontSize: 13, fontVariantNumeric: 'tabular-nums',
+          color: lane.tone,
+        }}>
+          {quests?.length ?? '…'}
+        </span>
+        <span aria-hidden style={{
+          color: C.gold, fontSize: 11, lineHeight: 1,
+          opacity: hover ? 1 : 0, transform: hover ? 'none' : 'translateX(-4px)',
+          transition: 'opacity .14s, transform .14s',
+        }}>
+          ▸
+        </span>
+      </button>
+      {/* The lane's colour painted once more, as a hairline the lintel casts. */}
+      <span aria-hidden style={{
+        flex: 'none', height: 2,
+        background: `linear-gradient(90deg, transparent, ${lane.tone}, transparent)`,
+        opacity: .5,
+      }} />
+
+      <div style={{
+        flex: 1, minHeight: 0, overflowY: 'auto',
+        display: 'flex', flexDirection: 'column', gap: 18,
+        padding: '16px 12px 20px',
+      }}>
+        {quests === undefined
+          ? Array.from({ length: 2 }, (_, i) => (
+              <div key={i} style={{
+                height: 108, flex: 'none', borderRadius: 2,
+                background: 'var(--dsw-alias-bg-skeleton)',
+                WebkitMaskImage: deckle(`ghost-${lane.key}-${i}`),
+                maskImage: deckle(`ghost-${lane.key}-${i}`),
+                WebkitMaskSize: '100% 100%',
+                maskSize: '100% 100%',
+                animation: `rpg-lantern 1.7s ease-in-out ${(index * 2 + i) * 140}ms infinite`,
+              }} />
+            ))
+          : quests.map((quest, i) => (
+              <MiniPoster
+                key={quest.id}
+                quest={quest}
+                aside={asideOf(quest)}
+                index={i}
+                onPick={() => onPick(quest.id)}
+              />
+            ))}
+        {quests !== undefined && quests.length === 0 ? (
+          <div style={{
+            fontFamily: BRUSH, fontSize: 12, fontStyle: 'italic',
+            // On timber, like the post tile — soft ink or it drowns in light.
+            color: C.inkSoft, letterSpacing: 1, lineHeight: 1.8,
+            padding: '8px 2px',
+          }}>
+            {lane.empty}
+          </div>
+        ) : null}
+        {quests !== undefined && onPost !== undefined ? (
+          <div onClick={e => e.stopPropagation()}>
+            <PostTile compact onClick={onPost} />
+          </div>
+        ) : null}
+      </div>
+    </div>
   )
 }
 
@@ -370,192 +607,297 @@ function Row({ label, children }: { label: string; children: ReactNode }): React
   )
 }
 
+/** One clickable step of the passage crumb a bill's page wears. */
+function Crumb({ children, onClick }: { children: string; onClick: () => void }): ReactElement {
+  const [hover, setHover] = useState(false)
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      style={{
+        padding: 0, border: 'none', background: 'none',
+        fontFamily: BRUSH, fontSize: 12.5, letterSpacing: 2,
+        color: hover ? C.gold : C.inkSoft,
+        cursor: 'pointer', transition: 'color .12s',
+      }}
+    >
+      {children}
+    </button>
+  )
+}
+
 /**
- * The bill taken down off the wall: everything known about one quest, and the
- * acts available on it. The verdict controls live here rather than on the
- * poster because reviewing needs room to write.
+ * A quest's own page — where clicking any poster lands, mini or full. The
+ * sheet is finally read at arm's length instead of across the room: the writ
+ * carries everything the adventurer's world knows (title, painting, brief),
+ * and the stone panel beside it carries everything only the guild knows
+ * (dossier, bounty, verdicts). Paper reads; stone acts.
  */
-function Detail({ quest, board }: { quest: Quest | undefined; board: Board }): ReactElement {
+function QuestPage(
+  { quest, board, onBack, onOverview, onLane }: {
+    quest: Quest
+    board: Board
+    /** Put the bill back where it was taken from. */
+    onBack: () => void
+    onOverview: () => void
+    onLane: (lane: LaneKey) => void
+  },
+): ReactElement {
   const [feedback, setFeedback] = useState('')
   const [pick, setPick] = useState('')
-
-  if (quest === undefined) {
-    return (
-      <div style={{
-        position: 'relative',
-        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        gap: 12, height: '100%', padding: 24, textAlign: 'center',
-        background: `linear-gradient(180deg, ${C.panel}, ${C.panelDeep})`,
-        ...frame({ weight: 'heavy' }),
-      }}>
-        <Corners />
-        <Lozenge size={14} tone={C.goldDim} />
-        <div style={{ fontFamily: TITLE, fontSize: 17, letterSpacing: 3, color: C.inkSoft }}>
-          板上无单
-        </div>
-        <div style={{ fontSize: 12, color: C.inkFaint, lineHeight: 1.7, maxWidth: 210 }}>
-          从墙上取下一张悬赏，它的详情、赏金与可行的处置都会出现在这里。
-        </div>
-      </div>
-    )
-  }
 
   const who = board.adventurers.find(entry => entry.id === quest.adventurerId)
   const where = board.continents.find(entry => entry.id === quest.workspaceId)
   const state = STATE[quest.status] ?? { label: quest.status, tone: C.inkFaint }
   const settled = quest.status === 'done' || quest.status === 'failed'
+  const lane = LANES.find(entry => entry.match(quest))
 
   return (
     <div style={{
-      position: 'relative', height: '100%',
-      display: 'flex', flexDirection: 'column',
-      background: `linear-gradient(180deg, ${C.panel}, ${C.panelDeep})`,
-      ...frame({ weight: 'heavy' }),
+      flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
+      gap: 12, padding: '4px 22px 20px',
     }}>
-      <Corners />
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 18px 4px' }}>
-        <div style={{
-          fontFamily: TITLE, fontSize: 21, letterSpacing: 4, textIndent: 4,
-          lineHeight: 1.4, textAlign: 'center', color: C.gold,
-          textShadow: '0 1px 2px rgba(0,0,0,.55)',
+      {/* The passage crumb: the way back, then where this bill hangs. The
+          title is shown but not a link — you are already holding it. */}
+      <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+        <IconTile icon={<BackIcon />} title="放回墙上" onClick={onBack} />
+        <span aria-hidden style={{ width: 1, height: 22, background: C.rule, margin: '0 2px' }} />
+        <Crumb onClick={onOverview}>悬赏栏</Crumb>
+        {lane === undefined ? null : (
+          <>
+            <span aria-hidden style={{ color: C.inkFaint, fontSize: 11 }}>·</span>
+            <Crumb onClick={() => onLane(lane.key)}>{lane.title}</Crumb>
+          </>
+        )}
+        <span aria-hidden style={{ color: C.inkFaint, fontSize: 11 }}>·</span>
+        <span style={{
+          fontFamily: BRUSH, fontSize: 12.5, letterSpacing: 2, color: C.gold,
+          minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis',
         }}>
           {quest.title}
-        </div>
-        <div style={{ padding: '10px 0 14px' }}><Scrollwork /></div>
-
-        <div style={{ position: 'relative' }}>
-          <Scene id={quest.id} height={126} />
-          {settled ? (
-            <span style={{
-              position: 'absolute', top: '50%', left: '50%',
-              transform: 'translate(-50%, -50%)',
-            }}>
-              <MagicSeal
-                char={quest.status === 'done' ? '验' : '废'}
-                size={104}
-                tilt={-11}
-                tone={quest.status === 'done' ? '#c4443a' : '#8b8578'}
-              />
-            </span>
-          ) : null}
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '14px 0 4px' }}>
-          <GradeMeter bounty={quest.bounty} />
-          <span style={{ flex: 1 }} />
-          <span style={{ fontSize: 11.5, letterSpacing: 1.5, color: state.tone }}>{state.label}</span>
-        </div>
-
-        <div style={{ margin: '16px 0 8px' }}><SectionHead>委托详情</SectionHead></div>
-        {/* The one field that reaches the model — shown in full, never elided. */}
-        <div style={{
-          fontSize: 12.5, lineHeight: 1.85, color: C.inkSoft,
-          whiteSpace: 'pre-wrap', wordBreak: 'break-word',
-        }}>
-          {quest.brief}
-        </div>
-
-        <div style={{ margin: '16px 0 8px' }}><SectionHead>卷宗</SectionHead></div>
-        <div style={{ display: 'grid', gap: 6 }}>
-          <Row label="大陆">{where?.title ?? quest.workspaceId}</Row>
-          <Row label="冒险家">{who?.name ?? '尚无人接'}</Row>
-          {quest.reworkCount > 0 ? <Row label="返工">{quest.reworkCount} 次</Row> : null}
-        </div>
-
-        <div style={{ margin: '16px 0 8px' }}><SectionHead>赏金</SectionHead></div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <RewardTile
-            icon={<Coin size={17} />}
-            value={String(quest.bounty)}
-            note={settled ? (quest.status === 'done' ? '已入账本' : '未发放') : '验收后入账本'}
-          />
-        </div>
+        </span>
       </div>
 
-      {/* Acts sit in a footer well so they never scroll out of reach. */}
-      {settled ? null : (
-        <div style={{
-          flex: 'none', display: 'grid', gap: 8,
-          padding: 14, borderTop: `1px solid ${C.rule}`,
-          // The material, not a black wash: a fixed rgba() darkens the stone
-          // palette into grey mud while looking right on the night one.
-          background: C.panelDeep,
-        }}>
-          {quest.status === 'open' ? (
-            <>
-              <select value={pick} onChange={e => setPick(e.target.value)} style={field}>
-                <option value="">委派给…</option>
-                {board.adventurers.filter(entry => entry.unusable === undefined).map(entry => (
-                  <option key={entry.id} value={entry.id}>{entry.name}</option>
-                ))}
-              </select>
-              <Cta
-                disabled={pick === ''}
-                onClick={() => void act(() => call('quest.assign', { questId: quest.id, adventurerId: pick }))}
-              >
-                委 派
-              </Cta>
-            </>
-          ) : null}
-
-          {quest.status === 'assigned' ? (
-            <Cta onClick={() => void act(() => call('quest.setOut', { questId: quest.id }))}>
-              启 程
-            </Cta>
-          ) : null}
-
-          {quest.status === 'review' ? (
-            <>
-              <textarea
-                value={feedback}
-                placeholder="评审意见…"
-                rows={3}
-                onChange={e => setFeedback(e.target.value)}
-                style={{ ...field, resize: 'vertical', lineHeight: 1.6 }}
-              />
-              <div style={{ display: 'flex', gap: 8 }}>
-                <Act
-                  disabled={feedback === ''}
-                  title="只入卷宗，永远不会送到他眼前"
-                  onClick={() => void act(async () => {
-                    await call('quest.note', { questId: quest.id, body: feedback })
-                    setFeedback('')
-                  })}
-                >
-                  批注
-                </Act>
-                {/* Ordinary user feedback — no bounty, no "sent back", nothing
-                    that tells him he is inside a game. */}
-                <Act
-                  disabled={feedback === ''}
-                  title="送回给他继续做，上下文完整保留"
-                  onClick={() => void act(async () => {
-                    await call('quest.sendBack', { questId: quest.id, body: feedback })
-                    setFeedback('')
-                  })}
-                >
-                  打回
-                </Act>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 18, animation: 'rpg-rise .3s ease-out backwards' }}>
+        {/* The writ at reading size. Its column scrolls; the sheet keeps a
+            book-page measure so a short brief still looks like a document,
+            not a lost postcard on a huge wall. */}
+        <div style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
+          <div style={{
+            position: 'relative', maxWidth: 680, margin: '8px auto 30px',
+            filter: 'drop-shadow(0 2px 5px rgba(0,0,0,.5)) drop-shadow(0 18px 38px rgba(0,0,0,.42))',
+          }}>
+            <div style={{
+              background: C.paper,
+              backgroundImage: agedPaper(quest.id),
+              color: C.paperInk,
+              borderRadius: 2,
+              padding: '30px 34px 36px',
+              transform: 'rotate(-.3deg)',
+              opacity: settled ? .82 : 1,
+              WebkitMaskImage: deckle(quest.id),
+              maskImage: deckle(quest.id),
+              WebkitMaskSize: '100% 100%',
+              maskSize: '100% 100%',
+            }}>
+              <div style={{
+                fontFamily: HAND, fontSize: 27, lineHeight: 1.4, letterSpacing: 1,
+                textAlign: 'center', marginBottom: 6,
+              }}>
+                {quest.title}
               </div>
-              {/* The only act that moves gold, and it is a click by the user —
-                  nothing in the system may pay a bounty on its own (§3). */}
-              <Cta
-                tone={C.wax}
-                onClick={() => void act(() => call('quest.accept', { questId: quest.id }))}
-              >
-                验收发赏
-              </Cta>
-            </>
-          ) : null}
+              {/* A sepia rule, not the gilt scrollwork: gold thread belongs to
+                  stone; on parchment the divider is drawn in ink. */}
+              <div aria-hidden style={{
+                height: 1, margin: '10px 10% 18px',
+                background: 'linear-gradient(90deg, transparent, rgba(96,66,22,.45), transparent)',
+              }} />
 
-          <Act wide onClick={() => void act(() => call('quest.fail', { questId: quest.id }))}>了结此单</Act>
+              <div style={{ position: 'relative' }}>
+                <Scene id={quest.id} height={210} />
+                {/* Straddling the painting's bottom edge, like the poster's
+                    chop: multiply ink drowns mid-painting, and lands only
+                    where at least half of it can reach paper. */}
+                {settled ? (
+                  <span style={{
+                    position: 'absolute', top: '96%', left: '62%',
+                    transform: 'translate(-50%, -50%)', zIndex: 2,
+                  }}>
+                    <MagicSeal
+                      char={quest.status === 'done' ? '验' : '废'}
+                      size={150}
+                      tilt={-11}
+                      tone={quest.status === 'done' ? '#c4443a' : '#8b8578'}
+                    />
+                  </span>
+                ) : null}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0 0' }}>
+                <GradeMeter bounty={quest.bounty} label={false} />
+                <span style={{ flex: 1 }} />
+                <span style={{ fontSize: 12, letterSpacing: 1.5, color: C.paperSoft }}>{state.label}</span>
+                <Gold amount={quest.bounty} size={15} />
+              </div>
+
+              <div aria-hidden style={{
+                height: 1, margin: '16px 0 18px',
+                background: 'linear-gradient(90deg, rgba(96,66,22,.40), transparent)',
+              }} />
+
+              {/* The one field that reaches the model — shown in full, never
+                  elided, written straight on the sheet. */}
+              <div style={{
+                fontSize: 13.5, lineHeight: 2,
+                whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+              }}>
+                {quest.brief}
+              </div>
+            </div>
+            {/* Both overhang the torn rim, so they live outside the mask —
+                and a settled bill wears neither: it is filed, not hung. */}
+            {settled ? null : <Pin />}
+            {settled ? null : <WaxRibbon glyph={quest.status === 'review' ? '验' : '✶'} />}
+          </div>
         </div>
-      )}
+
+        {/* The guild's side of the desk. */}
+        <div style={{
+          width: 330, flex: 'none', position: 'relative',
+          display: 'flex', flexDirection: 'column',
+          background: `linear-gradient(180deg, ${C.panel}, ${C.panelDeep})`,
+          ...frame({ weight: 'heavy' }),
+        }}>
+          <Corners />
+          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '18px 18px 4px' }}>
+            <div style={{ margin: '0 0 8px' }}><SectionHead>卷宗</SectionHead></div>
+            <div style={{ display: 'grid', gap: 6 }}>
+              <Row label="状态"><span style={{ color: state.tone }}>{state.label}</span></Row>
+              <Row label="大陆">{where?.title ?? quest.workspaceId}</Row>
+              <Row label="冒险家">{who?.name ?? '尚无人接'}</Row>
+              {quest.reworkCount > 0 ? <Row label="返工">{quest.reworkCount} 次</Row> : null}
+            </div>
+
+            <div style={{ margin: '16px 0 8px' }}><SectionHead>赏金</SectionHead></div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <RewardTile
+                icon={<Coin size={17} />}
+                value={String(quest.bounty)}
+                note={settled ? (quest.status === 'done' ? '已入账本' : '未发放') : '验收后入账本'}
+              />
+            </div>
+          </div>
+
+          {/* Acts sit in a footer well so they never scroll out of reach. */}
+          {settled ? null : (
+            <div style={{
+              flex: 'none', display: 'grid', gap: 8,
+              padding: 14, borderTop: `1px solid ${C.rule}`,
+              // The material, not a black wash: a fixed rgba() darkens the
+              // stone palette into grey mud while looking right on night.
+              background: C.panelDeep,
+            }}>
+              {quest.status === 'open' ? (
+                <>
+                  <select className="rpg-stone-well" value={pick} onChange={e => setPick(e.target.value)} style={field}>
+                    <option value="">委派给…</option>
+                    {board.adventurers.filter(entry => entry.unusable === undefined).map(entry => (
+                      <option key={entry.id} value={entry.id}>{entry.name}</option>
+                    ))}
+                  </select>
+                  <Cta
+                    disabled={pick === ''}
+                    onClick={() => void act(() => call('quest.assign', { questId: quest.id, adventurerId: pick }))}
+                  >
+                    委 派
+                  </Cta>
+                </>
+              ) : null}
+
+              {quest.status === 'assigned' ? (
+                <Cta onClick={() => void act(() => call('quest.setOut', { questId: quest.id }))}>
+                  启 程
+                </Cta>
+              ) : null}
+
+              {quest.status === 'review' ? (
+                <>
+                  <textarea
+                    className="rpg-stone-well"
+                    value={feedback}
+                    placeholder="评审意见…"
+                    rows={4}
+                    onChange={e => setFeedback(e.target.value)}
+                    style={{ ...field, resize: 'vertical', lineHeight: 1.6 }}
+                  />
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Act
+                      disabled={feedback === ''}
+                      title="只入卷宗，永远不会送到他眼前"
+                      onClick={() => void act(async () => {
+                        await call('quest.note', { questId: quest.id, body: feedback })
+                        setFeedback('')
+                      })}
+                    >
+                      批注
+                    </Act>
+                    {/* Ordinary user feedback — no bounty, no "sent back",
+                        nothing that tells him he is inside a game. */}
+                    <Act
+                      disabled={feedback === ''}
+                      title="送回给他继续做，上下文完整保留"
+                      onClick={() => void act(async () => {
+                        await call('quest.sendBack', { questId: quest.id, body: feedback })
+                        setFeedback('')
+                      })}
+                    >
+                      打回
+                    </Act>
+                  </div>
+                  {/* The only act that moves gold, and it is a click by the
+                      user — nothing in the system may pay a bounty on its
+                      own (§3). */}
+                  <Cta
+                    tone={C.wax}
+                    onClick={() => void act(() => call('quest.accept', { questId: quest.id }))}
+                  >
+                    验收发赏
+                  </Cta>
+                </>
+              ) : null}
+
+              <Act wide onClick={() => void act(() => call('quest.fail', { questId: quest.id }))}>了结此单</Act>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
 
-/** The posting desk, unfolded as a writ over the board. */
+/**
+ * A field written ON the writ: a pale ink-well wash rather than the app's
+ * dark stone wells — a stone-toned input punched into parchment reads as a
+ * hole in the sheet, which is exactly what the first draft looked like.
+ */
+const inkWell: CSSProperties = {
+  width: '100%', boxSizing: 'border-box',
+  padding: '7px 10px', fontSize: 12.5, fontFamily: 'inherit',
+  color: C.paperInk,
+  background: 'rgba(255,252,240,.42)',
+  border: '1px solid rgba(96,66,22,.45)',
+  borderRadius: 2,
+  boxShadow: 'inset 0 1px 3px rgba(60,42,16,.22)',
+}
+
+/**
+ * The posting desk, unfolded as a writ over the board — the same torn, pinned
+ * sheet as the posters it mints, because it IS one of them being written.
+ * Depth lives on a wrapper (`drop-shadow` follows the torn rim; the mask
+ * would clip a `box-shadow`), and the pin overhangs OUTSIDE the masked sheet.
+ */
 function PostBill(
   { continents, onClose }: { continents: readonly { id: string; title: string }[]; onClose: () => void },
 ): ReactElement {
@@ -577,68 +919,111 @@ function PostBill(
       <div
         onClick={e => e.stopPropagation()}
         style={{
-          position: 'relative', width: 420, maxWidth: '90%',
-          background: C.paper, backgroundImage: agedPaper('post-a-bill'),
-          color: C.paperInk,
-          border: '1px solid rgba(0,0,0,.5)',
-          borderRadius: 2, padding: 20, display: 'grid', gap: 9,
-          boxShadow: `inset 0 0 0 2px ${C.goldDim}, inset 0 0 0 3px rgba(0,0,0,.3), 0 18px 44px rgba(0,0,0,.6)`,
+          position: 'relative', width: 440, maxWidth: '90%',
+          transform: 'rotate(-.5deg)',
+          filter: 'drop-shadow(0 2px 5px rgba(0,0,0,.5)) drop-shadow(0 16px 34px rgba(0,0,0,.45))',
         }}
       >
-        <Corners />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 2 }}>
-          <Seal size={20} glyph="✎" />
-          <span style={{ fontFamily: HAND, fontSize: 22, letterSpacing: 2, color: C.paperInk }}>张贴新悬赏</span>
+        <div style={{
+          background: C.paper, backgroundImage: agedPaper('post-a-bill'),
+          color: C.paperInk,
+          borderRadius: 2, padding: '24px 24px 20px', display: 'grid', gap: 10,
+          WebkitMaskImage: deckle('post-a-bill'),
+          maskImage: deckle('post-a-bill'),
+          WebkitMaskSize: '100% 100%',
+          maskSize: '100% 100%',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Seal size={22} glyph="✎" />
+            <span style={{ fontFamily: HAND, fontSize: 24, letterSpacing: 2 }}>张贴新悬赏</span>
+          </div>
+          <div style={{
+            fontSize: 10.5, color: C.paperSoft, letterSpacing: .5, lineHeight: 1.6,
+            margin: '-4px 0 2px', paddingBottom: 8,
+            borderBottom: '1px solid rgba(96,66,22,.30)',
+          }}>
+            标题与赏金留在板上；只有委托详情会送到接单人的眼前。
+          </div>
+          <input
+            className="rpg-ink-well"
+            value={title}
+            placeholder="悬赏标题"
+            onChange={e => setTitle(e.target.value)}
+            style={{ ...inkWell, fontFamily: HAND, fontSize: 17, letterSpacing: 1 }}
+          />
+          <textarea
+            className="rpg-ink-well"
+            value={brief}
+            placeholder="委托详情 —— 唯一会送到冒险家眼前的文字"
+            onChange={e => setBrief(e.target.value)}
+            rows={5}
+            style={{ ...inkWell, resize: 'vertical', lineHeight: 1.7 }}
+          />
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Coin size={16} />
+            <input
+              className="rpg-ink-well"
+              value={bounty}
+              onChange={e => setBounty(e.target.value)}
+              style={{ ...inkWell, width: 84, fontFamily: FANTASY, fontVariantNumeric: 'tabular-nums' }}
+            />
+            <select value={where} onChange={e => setWhere(e.target.value)} style={{ ...inkWell, flex: 1 }}>
+              {continents.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+            </select>
+          </div>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center', marginTop: 2 }}>
+            <button
+              type="button"
+              onClick={onClose}
+              style={{
+                padding: '6px 14px', fontSize: 12.5, fontFamily: BRUSH, letterSpacing: 2,
+                color: C.paperSoft, background: 'transparent',
+                border: '1px solid rgba(96,66,22,.40)', borderRadius: 2, cursor: 'pointer',
+              }}
+            >
+              作罢
+            </button>
+            <Act
+              seal
+              disabled={title === '' || brief === '' || where === ''}
+              onClick={() => void act(async () => {
+                await call('quest.post', { title, brief, bounty: Number(bounty), workspaceId: where })
+                onClose()
+              })}
+            >
+              张贴
+            </Act>
+          </div>
         </div>
-        <input value={title} placeholder="悬赏标题" onChange={e => setTitle(e.target.value)} style={field} />
-        <textarea
-          value={brief}
-          placeholder="委托详情 —— 唯一会送到冒险家眼前的文字"
-          onChange={e => setBrief(e.target.value)}
-          rows={5}
-          style={{ ...field, resize: 'vertical', lineHeight: 1.6 }}
-        />
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <Coin size={15} />
-          <input value={bounty} onChange={e => setBounty(e.target.value)} style={{ ...field, width: 84 }} />
-          <select value={where} onChange={e => setWhere(e.target.value)} style={{ ...field, flex: 1 }}>
-            {continents.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
-          </select>
-        </div>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 }}>
-          <Act onClick={onClose}>作罢</Act>
-          <Act
-            seal
-            disabled={title === '' || brief === '' || where === ''}
-            onClick={() => void act(async () => {
-              await call('quest.post', { title, brief, bounty: Number(bounty), workspaceId: where })
-              onClose()
-            })}
-          >
-            张贴
-          </Act>
-        </div>
+        {/* Overhangs the torn rim, so it lives outside the masked sheet. */}
+        <Pin />
       </div>
     </div>
   )
 }
 
-/** The board: states down the left, posters in the middle, one bill open. */
+/**
+ * The board page: the hall's five boards at a glance, one board stepped into,
+ * or one bill in hand. Which depth it is at is plain component state — the
+ * overview is the page's own front door, not a route anybody links to.
+ *
+ * `questId` rides ON TOP of `laneKey` rather than replacing it: the lane you
+ * came through stays put underneath, so putting the bill back returns you to
+ * the wall you took it from — or to the overview, if you took it from there.
+ * The quest itself is looked up fresh each render; if an action or a refresh
+ * removed it, the page simply falls through to whatever is underneath.
+ */
 function BoardPage(): ReactElement {
   const { board } = useHall()
-  const [filterKey, setFilterKey] = useState<FilterKey>('all')
-  const [picked, setPicked] = useState<string | undefined>(undefined)
+  const [laneKey, setLaneKey] = useState<LaneKey | undefined>(undefined)
+  const [questId, setQuestId] = useState<string | undefined>(undefined)
   const [posting, setPosting] = useState(false)
 
   const quests = board?.quests ?? []
   const roster = board?.adventurers ?? []
-  const filter = FILTERS.find(entry => entry.key === filterKey) ?? FILTERS[0] as typeof FILTERS[number]
-  const shownQuests = quests.filter(filter.match)
-
-  // Derived rather than synced: a filter change can leave the picked bill out
-  // of the list, and falling back to the first one needs no effect to keep in
-  // step with the board being re-read after every action.
-  const open = shownQuests.find(entry => entry.id === picked) ?? shownQuests[0]
+  const lane = LANES.find(entry => entry.key === laneKey)
+  const shownQuests = lane === undefined ? [] : quests.filter(lane.match)
+  const held = questId === undefined ? undefined : quests.find(entry => entry.id === questId)
 
   const live = quests.filter(q => q.status !== 'done' && q.status !== 'failed').length
   const purse = roster.reduce((sum, who) => sum + who.gold, 0)
@@ -649,35 +1034,91 @@ function BoardPage(): ReactElement {
     { icon: <SwordsIcon size={14} />, value: roster.length, title: '名册人数' },
   ]
 
+  /** The one line of context a mini shows: its bearer once it has one, its
+   * continent before that. */
+  const asideOf = (quest: Quest): string => {
+    const who = roster.find(entry => entry.id === quest.adventurerId)
+    if (who !== undefined) return who.name
+    return board?.continents.find(c => c.id === quest.workspaceId)?.title ?? quest.workspaceId
+  }
+
+  // One bill in hand: it fills the page, wherever it was taken from.
+  if (held !== undefined && board !== undefined) {
+    return (
+      <>
+        <TopBar title="悬赏栏" items={readings} />
+        <QuestPage
+          quest={held}
+          board={board}
+          onBack={() => setQuestId(undefined)}
+          onOverview={() => { setQuestId(undefined); setLaneKey(undefined) }}
+          onLane={key => { setQuestId(undefined); setLaneKey(key) }}
+        />
+      </>
+    )
+  }
+
+  if (lane === undefined) {
+    return (
+      <>
+        <TopBar title="悬赏栏" items={readings} />
+        {/* The hall's five boards. The row scrolls sideways rather than letting
+            lanes collapse below the width one mini poster needs to stay paper. */}
+        <div style={{
+          flex: 1, minHeight: 0, display: 'flex', gap: 13,
+          padding: '4px 22px 20px', overflowX: 'auto',
+        }}>
+          {LANES.map((entry, i) => (
+            <LaneBoard
+              key={entry.key}
+              lane={entry}
+              quests={board === undefined ? undefined : quests.filter(entry.match)}
+              asideOf={asideOf}
+              index={i}
+              onOpen={() => setLaneKey(entry.key)}
+              onPick={id => setQuestId(id)}
+              onPost={entry.key === 'open' ? () => setPosting(true) : undefined}
+            />
+          ))}
+        </div>
+        {/* Anchored to the page (the nearest positioned ancestor), so the writ
+            covers the whole hall rather than one scrolling column. */}
+        {posting && board !== undefined
+          ? <PostBill continents={board.continents} onClose={() => setPosting(false)} />
+          : null}
+      </>
+    )
+  }
+
   return (
     <>
       <TopBar title="悬赏栏" items={readings} />
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 14, padding: '4px 22px 20px' }}>
-        {/* The rail of states. */}
-        <div style={{
-          width: 148, flex: 'none', display: 'flex', flexDirection: 'column', gap: 3,
-          paddingRight: 12, borderRight: `1px solid ${C.rule}`,
-        }}>
-          {FILTERS.map(entry => (
-            <RailRow
+      <div style={{
+        flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
+        gap: 12, padding: '4px 22px 20px',
+      }}>
+        {/* The passage bar: the way back out, then every lane as a tab so the
+            next board is one step sideways instead of two steps through the
+            overview. */}
+        <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <IconTile icon={<BackIcon />} title="回到总览" onClick={() => setLaneKey(undefined)} />
+          <span aria-hidden style={{ width: 1, height: 22, background: C.rule, margin: '0 4px' }} />
+          {LANES.map(entry => (
+            <LaneTab
               key={entry.key}
               title={entry.title}
+              tone={entry.tone}
               count={quests.filter(entry.match).length}
-              active={entry.key === filterKey}
-              onClick={() => setFilterKey(entry.key)}
+              active={entry.key === lane.key}
+              onClick={() => setLaneKey(entry.key)}
             />
           ))}
-          <div style={{ flex: 1 }} />
-          <div style={{ fontSize: 10, color: C.inkFaint, lineHeight: 1.7, letterSpacing: .5 }}>
-            账目由账本结算，
-            <br />
-            等级由金币推得。
-          </div>
         </div>
 
-        {/* The wall. */}
+        {/* The wall, all one state, wall to wall — a poster is a doorway to
+            its own page, so nothing here needs a gutter for details. */}
         <div style={{
-          position: 'relative', flex: 1, minWidth: 0,
+          position: 'relative', flex: 1, minHeight: 0,
           background: C.timber,
           backgroundImage: BOARD_FACE,
           ...BOARD_FRAME,
@@ -689,35 +1130,49 @@ function BoardPage(): ReactElement {
               gridTemplateColumns: 'repeat(auto-fill, minmax(196px, 1fr))',
               alignItems: 'start',
             }}>
+              {/* While the board is being read, the wall shows ghost bills —
+                  torn-sheet silhouettes, so even the loading state is made of
+                  paper rather than of gray rounded rectangles. */}
+              {board === undefined
+                ? Array.from({ length: 6 }, (_, i) => (
+                    <div key={i} style={{
+                      height: 224, borderRadius: 2,
+                      background: 'var(--dsw-alias-bg-skeleton)',
+                      WebkitMaskImage: deckle(`ghost-${i}`),
+                      maskImage: deckle(`ghost-${i}`),
+                      WebkitMaskSize: '100% 100%',
+                      maskSize: '100% 100%',
+                      animation: `rpg-lantern 1.7s ease-in-out ${i * 140}ms infinite`,
+                    }} />
+                  ))
+                : null}
               {shownQuests.map((quest, i) => (
                 <Poster
                   key={quest.id}
                   quest={quest}
                   where={board?.continents.find(c => c.id === quest.workspaceId)?.title ?? quest.workspaceId}
-                  selected={open?.id === quest.id}
-                  onSelect={() => setPicked(quest.id)}
+                  onOpen={() => setQuestId(quest.id)}
                   index={i}
                 />
               ))}
-              {board === undefined ? null : <PostTile onClick={() => setPosting(true)} />}
+              {/* A fresh bill is by definition 待领, so the blank sheet hangs
+                  only on that board. */}
+              {board !== undefined && lane.key === 'open'
+                ? <PostTile onClick={() => setPosting(true)} />
+                : null}
             </div>
             {shownQuests.length === 0 && board !== undefined ? (
               <div style={{
-                fontFamily: BRUSH, fontSize: 13, color: C.inkFaint,
+                fontFamily: BRUSH, fontSize: 13, color: C.inkSoft,
                 fontStyle: 'italic', padding: '20px 4px 0', letterSpacing: 1,
               }}>
-                这一栏空空，静候豪杰。
+                {lane.empty}
               </div>
             ) : null}
           </div>
           {posting && board !== undefined
             ? <PostBill continents={board.continents} onClose={() => setPosting(false)} />
             : null}
-        </div>
-
-        {/* The bill in hand. */}
-        <div style={{ width: 330, flex: 'none' }}>
-          {board === undefined ? null : <Detail quest={open} board={board} />}
         </div>
       </div>
     </>
@@ -738,6 +1193,24 @@ function MemberCard({ who, index }: { who: Adventurer; index: number }): ReactEl
       ...frame({ weight: 'heavy' }),
     }}>
       <Corners size={16} />
+      {/* The rank's device, engraved faintly into the plate itself — the
+          register showing off its heraldry without spending any ink. The
+          novice's mark is a bare dot, which engraves as a stain, so it stays
+          off the plate until he earns a real one. */}
+      {rank.name === '见习' ? null : (
+        <span aria-hidden style={{
+          position: 'absolute', right: 10, top: 2, fontSize: 96, lineHeight: 1,
+          fontFamily: TITLE,
+          // Etched, not painted: a filled glyph at any opacity reads as a
+          // stain on the plate; a hairline stroke with a hollow face reads as
+          // line-work cut into it.
+          color: 'transparent',
+          WebkitTextStroke: '1.5px rgba(201,162,60,.17)',
+          pointerEvents: 'none', userSelect: 'none',
+        }}>
+          {rank.mark}
+        </span>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <span aria-hidden style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',

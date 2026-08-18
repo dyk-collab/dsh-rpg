@@ -1,0 +1,10 @@
+scene-5.jpg  Caspar David Friedrich, "The Abbey in the Oakwood" (1809–10). Public domain (PD-Art).
+             via https://commons.wikimedia.org/wiki/Special:FilePath/Caspar_David_Friedrich_-_Abtei_im_Eichwald_-_Google_Art_Project.jpg
+scene-6.jpg  John Martin, "The Bard" (c. 1817). Public domain (PD-Art).
+             via https://commons.wikimedia.org/wiki/Special:FilePath/John_Martin_-_The_Bard_-_Google_Art_Project.jpg
+scene-7.jpg  Ivan Aivazovsky, "Constantinople in Moonlight" (1846). Public domain (PD-Art).
+             via https://commons.wikimedia.org/wiki/Special:FilePath/Ivan_Aivazovsky_Constantinople_in_moonlight.jpg
+
+Derived with `sips -Z 560 -s format jpeg -s formatOptions 62` (the repo's scene recipe).
+Full-size copies live in the untracked /arts directory as pd-*.jpg.
+scene-0..4 and hall.jpg predate this file; their sources are in /arts.

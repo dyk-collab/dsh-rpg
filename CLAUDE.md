@@ -135,11 +135,12 @@ overlay 会挂上 SQLite 路由、公会服务与冒烟插件。冒烟结果直�
 - `turn/end` 会话事件是可靠的交付信号；用它而不是 `whenIdle()`（后者在 followup 刚入队时可能立即 resolve）。
 - `theme.overrideTokens` 的键**必须是完整变量名**（`--dsw-alias-bg-layer-1`），presenter 原样 `setProperty`，短名（`bg-layer-1`）会被 CSSOM 静默忽略、整层无声失效。且该 seam 接受任意 `--dsw-*` 变量——字体（`--dsw-font-family`）、阴影（`--dsw-shadow-lv*`）、specific 层（输入框 `--dsw-specific-input-major`、气泡 `--dsw-specific-bubble`）都能覆盖，因为 token 以 inline style 打在 `body` 上、压过样式表里的定义。
 - 上一条的推论，公会靠它吃饭：`--dsw-rpg-*` **一整套公会私有材质**（羊皮纸、鎏金三阶、板面、木料、火漆）也走同一个 seam，因而免费拥有深浅两套值。这是必需品而非风格：海报是羊皮纸、它身后的面板是石头，两者不可能同时来自 `bg-layer-2`。组件一律经 `rpg.tsx` 的 `C` 读取，**不要把 `--dsw-rpg-*` 直接写进组件**。
+- **token 够不着的「非颜色」换装走 `chrome.ts`**（注入 `<style>` + GuildSidebar 的改名 observer）：工作区→冒险大陆、文件夹→地图图标、对话面虚化 hall.jpg 背景。这是全插件唯一耦合 dsh 客户端**标记结构**的地方，规则：① locale seam 改不了文案——`register` 对重复 (ns, locale) 直接 throw，且 CSS 读不出文本（同一个 span 在 flat 模式下显示「会话」，必须放过），所以只能 MutationObserver 改文本节点（React 只会写回、不会崩，等值守卫防死循环）；② CSS-module 类名按**局部名后缀**匹配（`[class*="_folder"]`，hash 前缀会换、作者起的名不会）并全部圈在 `.rpg-worlds` 标记类内；③ 对话根不用类名、用语义 data 属性锚定（`[data-phase]:has([data-conversation-scroll])`）；④ 图标替换只许藏 svg + 在外层 span 上用 mask + `currentColor` 画（动 React 拥有的元素结构会在 hover 交换时崩）；⑤ 整层软降级——选择器失配就退回 dsh 原装外观，不炸。**升级 dsh 时与 `livePresetMounts()` 一起重查这些选择器。**
 - **字体栈按字符逐个解析，不是按整串。** 中文艺术字族大多不带（或只带丑的/倾斜的）拉丁字形：`隶变` 的拉丁是斜的，把它放在栈首会让侧栏里每一个会话标题、工作区名和时间戳变成斜体。所以每个栈都以一个拉丁族打头（`Luminari` / `Trattatello` / `Palatino`），CJK 自然落到后面的中文族。系统字体清单见 [memory](../../../.claude/projects/-Users-dyk-opt-project-dsh-rpg/memory/mac-cjk-font-inventory.md)——这台机器**没有** `PingFang SC`、`Kaiti SC`、`Iowan Old Style`。
 - **插件带自己的资源**（`packages/client/assets/`，经 `/rpg-asset` 送出）。曾经以为「不引入资源文件」是条戒律——不是，CLAUDE.md 只禁止改 dsh 源码。程序化 SVG 纹章顶不了美术：抽象图形贴在悬赏令上，画得再讲究也像占位符。
   - **字体**（`assets/fonts/`，OFL）：思源宋体 Heavy 走 `TITLE`（金属上凿出来的字），马善政毛笔楷书走 `HAND`（纸上写出来的字）。这个分工是**材质规则**：铭牌/面板/CTA 是刻的，海报/写字条/会话内悬赏条是写的。
-  - **画作**（`assets/art/`）：5 张场景图，源图在仓库根的 `arts/`（未跟踪），用 `sips -Z 560 -s formatOptions 62` 压成约 45KB 的派生图；`hall.jpg` 是页面背后那张大厅。**别把源 PNG 直接装进包**——单张 2.5MB。
-  - `Scene` 按 quest id 的哈希同时选**图**和**裁切位置**，所以 5 张图铺满一墙悬赏时，重复的两张看着像同一地点的两个视角，而不是同一张图贴了两次。
+  - **画作**（`assets/art/`）：8 张场景图，源图在仓库根的 `arts/`（未跟踪），用 `sips -Z 560 -s formatOptions 62` 压成约 45KB 的派生图；`hall.jpg` 是页面背后那张大厅。**别把源 PNG 直接装进包**——单张 2.5MB。scene-0..4 是委托绘制；5–7 是公版油画（Friedrich / John Martin / Aivazovsky，出处见 `assets/art/SOURCES.txt`）——19 世纪浪漫主义能混进这面墙，靠的是 `Scene` 压的统一冷色罩，暖调的（试过 Thomas Cole《帝国的毁灭》）罩不住，别选。
+  - `Scene` 按 quest id 的哈希同时选**图**和**裁切位置**，所以 8 张图铺满一墙悬赏时，重复的两张看着像同一地点的两个视角，而不是同一张图贴了两次。图挂了就把 `<img>` 隐掉留深色底衬——装饰画是唯一适用静默降级、不适用 §7 的地方。
   - 背景大厅压着 `--dsw-rpg-hall-scrim`（深浅两值）。这层必须重：页面上每一行字都要透过它读。
   - **务必保留 Google 的 unicode-range 分片**（每族约 100 片）。整族 3MB+，但浏览器只取该屏真正用到的那几片——实测首屏 29 片约 1.8MB，之后走缓存。合并成单文件会让每次加载都背上全族。
   - 宿主用 `serveAssets()`（[packages/api/src/assets.ts](packages/api/src/assets.ts)）在 `/rpg-asset` 上开只读路由，路径经 resolve 后校验必须落在资产根内、且只放行 `.woff2/.css/.txt/.jpg/.png`。客户端半在 `apply()` 里插 `<link>`，卸载时摘掉。
@@ -151,12 +152,14 @@ overlay 会挂上 SQLite 路由、公会服务与冒烟插件。冒烟结果直�
   - **mask 会裁掉 `box-shadow`**。所以阴影、悬停抬升、选中金边全部改用外层 wrapper 上的 `filter: drop-shadow()`（叠两层 1px 金色就能描出跟着撕边走的轮廓）。同理，**任何探出纸面的东西（图钉、火漆绶带）必须放在被 mask 的 div 外面**，否则会被齐边削掉。
 - **终态悬赏盖 `MagicSeal`**：法阵式印章（刻度环 + 六芒星 + 节点 + 中央「验」/「废」）。关键是 `mixBlendMode: 'multiply'`——那让它读成渗进纸里的印泥而不是贴上去的徽章，纸的纤维和污渍会透过来。位置压在 56% 而不是居中：印泥叠在深色画面上会糊，落在纸上才清楚。
   - 印章的旋转在外层、按压动画在内层。`transform` 关键帧会整体替换该属性，写在一起会把倾角吃掉。
+- **输入框分两种材质，跟面一致**：石面上用 `FIELD_WELL`（深色下陷井，class `rpg-stone-well`），纸面上用墨水井（浅色水洗 + 褐边，class `rpg-ink-well`，见 GuildPages 的 `inkWell`）——深色井压在羊皮纸上读成纸上开了个洞，第一版书写台就是这么破功的。两种井的 `:focus` / `::placeholder` 走 `RpgFx` 的 style 标签（内联样式够不着伪类，且要 `!important` 才压得过内联基样式）。
+- **招募表单不再用 dsh 的 Modal**：契约面板自绘在 `shell.overlay` 上。该层默认点击穿透，backdrop 必须自己 `pointerEvents: 'auto'` opt-in，忘了就是一张点不到的表单。
 
 - `dsh-rpg-roster` —— `ctx.rpgRoster`（表单化招募：生成 preset 目录、组装、skill、展示元信息）。[dev/roster-smoke.ts](dev/roster-smoke.ts) 21 项全过。
 
 - `dsh-rpg-api` —— `/api/rpg` 一条 JSON 路由，浏览器半的全部入口。已用 curl 验证状态码与领域拒绝透传。
 
-- `dsh-rpg-client` —— 浏览器半：公会大厅面板（`shell.overlay`）+ 侧边栏入口（`sidebar.footer.action`）。已验证 bundle 进入启动图并对外服务。RPG 视觉层已落地：**深蓝黑底 + 鎏金重框 + 羊皮纸海报**的暗黑奇幻语言（`src/client/rpg.tsx`），theme token 全量覆盖（含对话/输入框/气泡/字体/阴影），深浅两个模式均已截图验证。悬赏栏的骨架是「左状态栏 + 海报网格 + 右详情面板」：评审需要写字，输入框与三种裁决塞不进海报，只能给它一块自己的地方。
+- `dsh-rpg-client` —— 浏览器半：公会大厅面板（`shell.overlay`）+ 侧边栏入口（`sidebar.footer.action`）。已验证 bundle 进入启动图并对外服务。RPG 视觉层已落地：**深蓝黑底 + 鎏金重框 + 羊皮纸海报**的暗黑奇幻语言（`src/client/rpg.tsx`），theme token 全量覆盖（含对话/输入框/气泡/字体/阴影），深浅两个模式均已截图验证。悬赏栏是三层结构（参照 multica 的 board→issue 跳转：卡片即门，没有侧挂选中态）：**总览挂五面板子**（待领/已委派/远征中/待验收/已结案，各自门楣带状态色与计数，迷你悬赏帖钉在板上；已结案的迷你帖不挂画、靠印章颜色分「验/废」）；点面板**入栏**——该状态的纯海报墙，顶部通道栏 = 返回键 + 五个横签；**点任何一张帖（迷你或大海报）直接跳进这张悬赏自己的整页**——大幅 writ 细读（纸管叙述）+ 石面卷宗与裁决面板（石管操作，评审写字有整页的地方），面包屑「悬赏栏 · 栏 · 标题」，返回回到来处。`questId` 叠在 `laneKey` 之上而不是取代它，所以「放回墙上」自然回到取下它的那面墙。
 
 **未开始**：bundle 打包（`dsh.bundle` + 一键安装）、`tools`（面向模型的显式交付）、命令。
 

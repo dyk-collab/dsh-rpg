@@ -309,4 +309,15 @@ export const GUILD_TOKENS: Record<string, Modes> = {
     light: 'linear-gradient(180deg, rgba(222,219,205,.93), rgba(222,219,205,.97))',
     dark: 'linear-gradient(180deg, rgba(9,14,24,.90), rgba(7,11,19,.95))',
   },
+
+  // The wash over the conversation's backdrop painting (see chrome.ts). A
+  // touch lighter than the hall's: the image under it is already blurred to a
+  // colour field, so the scrim can afford to let more of it breathe — but the
+  // transcript's long-form text is read THROUGH this, so neither value drops
+  // below the high .8s. Slightly heavier at the bottom, where the composer
+  // and the dock cards live.
+  '--dsw-rpg-chat-scrim': {
+    light: 'linear-gradient(180deg, rgba(222,219,205,.78), rgba(222,219,205,.87))',
+    dark: 'linear-gradient(180deg, rgba(9,14,24,.56), rgba(7,11,19,.78))',
+  },
 }

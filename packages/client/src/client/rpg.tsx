@@ -494,6 +494,17 @@ export function SpeechIcon({ size = 14 }: { size?: number } = {}): ReactElement 
   )
 }
 
+/** A chevron back along the way you came — the passage out of a lane. */
+export function BackIcon({ size = 14 }: { size?: number } = {}): ReactElement {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" style={{ flex: 'none' }}>
+      <path d="M8.8 3.4 L4.2 8 L8.8 12.6" fill="none" stroke="currentColor" strokeWidth="1.6"
+        strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4.6 8 H13.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 /** A quill — posting a new bill. */
 export function QuillIcon({ size = 14 }: { size?: number } = {}): ReactElement {
   return (
@@ -694,8 +705,16 @@ export function Cta({ children, onClick, disabled, title, tone }: {
 /** Where the host serves the guild's own files. */
 export const ASSETS = '/rpg-asset'
 
-/** The painted scenes a bill can carry, served as files by the host. */
-const SCENES = 5
+/**
+ * The painted scenes a bill can carry, served as files by the host.
+ *
+ * 0–4 are the commissioned set; 5–7 are public-domain romantic paintings
+ * (Friedrich, Martin, Aivazovsky — see assets/art/SOURCES.txt) picked for the
+ * same nocturne palette. The unifying cool wash below is what lets a 19th-c.
+ * oil sit next to the commissioned pieces without the wall reading as a
+ * scrapbook; anything warm-toned failed that test and stayed out.
+ */
+const SCENES = 8
 
 /**
  * The painting at the heart of a poster.
@@ -729,6 +748,11 @@ export function Scene({ id, height = 72 }: { id: string; height?: number }): Rea
         aria-hidden="true"
         loading="lazy"
         decoding="async"
+        // A painting that fails to arrive should leave the dark mount and its
+        // vignette, not the browser's broken-image glyph. Decorative art is
+        // the one place quiet degradation beats failing loudly (§7 is about
+        // rows a user must be able to act on; nobody acts on a picture).
+        onError={e => { e.currentTarget.style.display = 'none' }}
         style={{
           display: 'block', width: '100%', height: '100%',
           objectFit: 'cover', objectPosition: `${x}% ${y}%`,
@@ -862,16 +886,23 @@ export function MagicSeal(
  * A red chop pressed over paper — the classic wanted-poster stamp. Carved
  * face, slightly rotated, translucent so the paper shows through the ink;
  * lands with a settle animation like a real chop being pressed.
+ *
+ * `tone` is the ink on the pad: cinnabar by default, ash for a failed bill —
+ * the settled archive folds both endings onto one board, and the stamp's
+ * colour is what tells them apart at mini-poster size. The per-layer alphas
+ * are mixed from it so a caller passes one colour, not three.
  */
-export function InkStamp({ char, size = 30 }: { char: string; size?: number }): ReactElement {
+export function InkStamp({ char, size = 30, tone = 'rgb(163,51,39)' }: {
+  char: string; size?: number; tone?: string | undefined
+}): ReactElement {
   return (
     <span aria-hidden style={{
       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
       width: size, height: size, flex: 'none',
-      border: '2px solid rgba(163,51,39,.75)',
-      boxShadow: 'inset 0 0 0 3px rgba(163,51,39,.28)',
+      border: `2px solid color-mix(in srgb, ${tone} 75%, transparent)`,
+      boxShadow: `inset 0 0 0 3px color-mix(in srgb, ${tone} 28%, transparent)`,
       borderRadius: 5,
-      color: 'rgba(163,51,39,.88)',
+      color: `color-mix(in srgb, ${tone} 88%, transparent)`,
       fontFamily: TITLE,
       fontSize: size * .56, lineHeight: 1, fontWeight: 700,
       transform: 'rotate(-11deg)',
@@ -978,10 +1009,6 @@ export function RpgFx(): ReactElement {
   0%, 100% { box-shadow: inset 0 1px 1px rgba(255,255,255,.4), inset 0 -1px 2px rgba(0,0,0,.3), 0 0 4px rgba(233,205,125,.35); }
   50% { box-shadow: inset 0 1px 1px rgba(255,255,255,.4), inset 0 -1px 2px rgba(0,0,0,.3), 0 0 12px rgba(233,205,125,.7); }
 }
-@keyframes rpg-beacon {
-  0%, 100% { opacity: .55; transform: scale(.9); }
-  50% { opacity: 1; transform: scale(1.12); }
-}
 /* The arcane chop keeps breathing after it lands — ink that has not quite
    finished being magic. Opacity only, so it costs nothing to animate. */
 @keyframes rpg-arcane {
@@ -994,6 +1021,22 @@ export function RpgFx(): ReactElement {
   from { opacity: 0; transform: scale(1.8); }
   70% { transform: scale(.94); }
   to { opacity: 1; transform: scale(1); }
+}
+/* The two writing surfaces' pseudo-states — inline styles cannot reach
+   ::placeholder or :focus, and !important is required to outrank the inline
+   base styles. Ink wells sit on parchment (sepia), stone wells on panels
+   (gilt); the UA's gray-blue defaults haunt both. */
+.rpg-ink-well::placeholder { color: rgba(74,54,24,.52); }
+.rpg-ink-well:focus {
+  outline: none !important;
+  border-color: rgba(96,66,22,.75) !important;
+  background: rgba(255,252,240,.60) !important;
+}
+.rpg-stone-well::placeholder { color: var(--dsw-alias-label-dimmed); }
+.rpg-stone-well:focus {
+  outline: none !important;
+  border-color: rgba(201,162,60,.60) !important;
+  box-shadow: inset 0 1px 4px rgba(0,0,0,.35), 0 0 10px rgba(233,205,125,.20) !important;
 }
 `}</style>
   )

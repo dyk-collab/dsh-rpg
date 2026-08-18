@@ -24,6 +24,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
+import { installChrome } from './chrome.ts'
 import { GuildSidebar } from './GuildSidebar.tsx'
 import { GuildPage } from './GuildPages.tsx'
 import { QuestBanner } from './QuestBanner.tsx'
@@ -63,10 +64,15 @@ export function apply(ctx: ClientContext): void {
   // guild returns the app to its own palette.
   ctx.effect(() => ctx.theme.overrideTokens('dsh-rpg-client', GUILD_TOKENS), 'rpg: theme layer')
 
+  // The chrome layer: what the tokens cannot say because it is not a colour —
+  // the browser's map glyph, the conversation's blurred backdrop. See
+  // ./chrome.ts for the coupling rules (and their soft failure mode).
+  //
   // NOTE: renaming dsh's own "工作区" copy is NOT possible through the locale
   // seam — `register` is exclusive per (namespace, locale) and throws on a
-  // second dictionary, which is what took the whole plugin down. The workspace
-  // browser keeps its own wording until a lever for this is found.
+  // second dictionary, which is what took the whole plugin down. The rename
+  // is done at the DOM instead, by GuildSidebar's observer (chrome.ts).
+  ctx.effect(installChrome, 'rpg: chrome layer')
 
   // The column shows live counts, so the board loads at boot rather than on a
   // user gesture.
